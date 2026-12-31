@@ -19,6 +19,37 @@ uses
   Classes_u, Menus,MenuEdit_u;
 
 type
+{$IFDEF FPC}
+  // LCL declares TControl.OnMouseDown as protected; a class helper can
+  // still set it (helpers access protected members).
+  TPreviewMouseHelper = class helper for TControl
+    procedure SetPreviewMouseDown(const H: TMouseEvent);
+  end;
+{$ENDIF}
+{$IFDEF FPC}
+  TForm_DFMPreview = class;
+  TPreviewOverlay = class(TCustomControl)
+  private
+    FForm: TForm_DFMPreview;
+    FTarget: TControl;
+    FMode: (omNone, omMove, omResize);
+    FHandle: Integer;
+    FStartPt: TPoint;
+    FStartRect: TRect;
+    procedure SetTarget(const Value: TControl);
+    function HandleAt(X, Y: Integer): Integer;
+    procedure ApplyDrag(X, Y: Integer);
+  protected
+    procedure Paint; override;
+    procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
+  public
+    constructor Create(AOwner: TComponent; AForm: TForm_DFMPreview);
+    property Target: TControl read FTarget write SetTarget;
+  end;
+
+{$ENDIF}
   TForm_DFMPreview = class(TForm)
     Popup_MenuEditor: TPopupMenu;
     MI_New: TMenuItem;
@@ -48,7 +79,6 @@ type
     { Private-Deklarationen }
     copyControl:TControl;
     fcopylist:TList;
-    procedure ControlMoved(Control:TControl;NewRect:TRect;SelectNode:Boolean);
     procedure FormMoved(var Msg: TWMMove);message WM_Move;
     procedure FormSized(var Msg: TWMSize);message WM_SIZE;
     function SelSameType:boolean;
@@ -57,6 +87,11 @@ type
     procedure CMShowingChanged(var Message: TMessage); message CM_SHOWINGCHANGED;
   public
     { Public-Deklarationen }
+{$IFDEF FPC}
+    PreviewOverlay: TPreviewOverlay;
+    PreviewMenu: TPopupMenu;
+    NonVisualForm: TForm;
+{$ENDIF}
     SizeControl1:TSizeCtrl;
     copyAction:TCopyAction;
     EditControl:TControl;
@@ -79,7 +114,20 @@ type
     Procedure SetCopyAction(CA:TCopyAction);
     procedure SetFormPositions;
     procedure DrawHelpLines;
+    procedure ControlMoved(Control:TControl;NewRect:TRect;SelectNode:Boolean);
+{$IFDEF FPC}
+    procedure InstallPreviewEditing;
+    procedure PreviewControlMouseDown(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure PreviewMenuSaveClick(Sender: TObject);
+    procedure PreviewMenuResetClick(Sender: TObject);
+    procedure PreviewMenuShowHiddenClick(Sender: TObject);
+    procedure PreviewMenuShowNonVisualClick(Sender: TObject);
+    procedure NonVisualListClick(Sender: TObject);
+{$ENDIF}
   end;
+
+
 
 var
   Form_DFMPreview: TForm_DFMPreview;
@@ -123,6 +171,318 @@ begin
     result.Expand(false);
   end;
 end;
+
+{$IFDEF FPC}
+// --- FPC preview editing: selection overlay with drag/resize handles,
+// click-to-tree-node selection and a Save/Reset context menu.
+// (TSizeCtrl is a no-op stub under LCL, so this replaces it.)
+
+const
+  OverlayMargin = 4;
+  OverlayHandle = 7;
+
+constructor TPreviewOverlay.Create(AOwner: TComponent; AForm: TForm_DFMPreview);
+begin
+  inherited Create(AOwner);
+  FForm := AForm;
+  ControlStyle := ControlStyle - [csOpaque];
+  DoubleBuffered := True;
+  Visible := False;
+end;
+
+procedure TPreviewOverlay.SetTarget(const Value: TControl);
+begin
+  FTarget := Value;
+  if (Value = nil) or (Value = FForm) or not Assigned(Value.Parent) then
+  begin
+    Visible := False;
+    Exit;
+  end;
+  Parent := Value.Parent;
+  Left := Value.Left - OverlayMargin;
+  Top := Value.Top - OverlayMargin;
+  Width := Value.Width + 2 * OverlayMargin;
+  Height := Value.Height + 2 * OverlayMargin;
+  Visible := True;
+  BringToFront;
+end;
+
+function TPreviewOverlay.HandleAt(X, Y: Integer): Integer;
+var
+  R: TRect;
+  i: Integer;
+  HX, HY: Integer;
+begin
+  R := Rect(OverlayMargin, OverlayMargin, Width - OverlayMargin, Height - OverlayMargin);
+  for i := 0 to 7 do
+  begin
+    case i of
+      0: begin HX := R.Left; HY := R.Top; end;
+      1: begin HX := (R.Left + R.Right) div 2; HY := R.Top; end;
+      2: begin HX := R.Right; HY := R.Top; end;
+      3: begin HX := R.Right; HY := (R.Top + R.Bottom) div 2; end;
+      4: begin HX := R.Right; HY := R.Bottom; end;
+      5: begin HX := (R.Left + R.Right) div 2; HY := R.Bottom; end;
+      6: begin HX := R.Left; HY := R.Bottom; end;
+      7: begin HX := R.Left; HY := (R.Top + R.Bottom) div 2; end;
+    end;
+    if (Abs(X - HX) <= OverlayHandle div 2 + 1) and
+       (Abs(Y - HY) <= OverlayHandle div 2 + 1) then Exit(i);
+  end;
+  Result := -1;
+end;
+
+procedure TPreviewOverlay.Paint;
+var
+  R: TRect;
+  i: Integer;
+  HX, HY: Integer;
+begin
+  inherited Paint;
+  R := Rect(OverlayMargin, OverlayMargin, Width - OverlayMargin, Height - OverlayMargin);
+  Canvas.Pen.Color := clRed;
+  Canvas.Pen.Width := 1;
+  Canvas.Brush.Style := bsClear;
+  Canvas.Rectangle(R.Left, R.Top, R.Right, R.Bottom);
+  Canvas.Brush.Color := clYellow;
+  for i := 0 to 7 do
+  begin
+    case i of
+      0: begin HX := R.Left; HY := R.Top; end;
+      1: begin HX := (R.Left + R.Right) div 2; HY := R.Top; end;
+      2: begin HX := R.Right; HY := R.Top; end;
+      3: begin HX := R.Right; HY := (R.Top + R.Bottom) div 2; end;
+      4: begin HX := R.Right; HY := R.Bottom; end;
+      5: begin HX := (R.Left + R.Right) div 2; HY := R.Bottom; end;
+      6: begin HX := R.Left; HY := R.Bottom; end;
+      7: begin HX := R.Left; HY := (R.Top + R.Bottom) div 2; end;
+    end;
+    Canvas.Rectangle(HX - OverlayHandle div 2, HY - OverlayHandle div 2,
+      HX + OverlayHandle div 2 + 1, HY + OverlayHandle div 2 + 1);
+  end;
+end;
+
+procedure TPreviewOverlay.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  H: Integer;
+begin
+  if (Button <> mbLeft) or (FTarget = nil) then Exit;
+  H := HandleAt(X, Y);
+  if H >= 0 then
+  begin
+    FMode := omResize; FHandle := H;
+  end
+  else if (X >= OverlayMargin) and (X <= Width - OverlayMargin) and
+          (Y >= OverlayMargin) and (Y <= Height - OverlayMargin) then
+  begin
+    FMode := omMove; FHandle := -1;
+  end
+  else Exit;
+  FStartPt := Point(X, Y);
+  FStartRect := Rect(FTarget.Left, FTarget.Top,
+    FTarget.Left + FTarget.Width, FTarget.Top + FTarget.Height);
+  MouseCapture := True;
+end;
+
+procedure TPreviewOverlay.ApplyDrag(X, Y: Integer);
+var
+  dx, dy, L, T, R, B: Integer;
+begin
+  dx := X - FStartPt.X;
+  dy := Y - FStartPt.Y;
+  if cfg.SnapToGrid and (cfg.GridSize > 0) then
+  begin
+    dx := Round(dx / cfg.GridSize) * cfg.GridSize;
+    dy := Round(dy / cfg.GridSize) * cfg.GridSize;
+  end;
+  L := FStartRect.Left; T := FStartRect.Top;
+  R := FStartRect.Right; B := FStartRect.Bottom;
+  if FMode = omMove then
+  begin
+    L := L + dx; T := T + dy; R := R + dx; B := B + dy;
+  end
+  else
+  begin
+    case FHandle of
+      0: begin L := L + dx; T := T + dy; end;
+      1: T := T + dy;
+      2: begin R := R + dx; T := T + dy; end;
+      3: R := R + dx;
+      4: begin R := R + dx; B := B + dy; end;
+      5: B := B + dy;
+      6: begin L := L + dx; B := B + dy; end;
+      7: L := L + dx;
+    end;
+    if R - L < 4 then
+    begin
+      if FHandle in [0, 6, 7] then L := R - 4 else R := L + 4;
+    end;
+    if B - T < 4 then
+    begin
+      if FHandle in [0, 1, 2] then T := B - 4 else B := T + 4;
+    end;
+  end;
+  FTarget.Left := L; FTarget.Top := T;
+  FTarget.Width := R - L; FTarget.Height := B - T;
+  Left := L - OverlayMargin; Top := T - OverlayMargin;
+  Width := (R - L) + 2 * OverlayMargin; Height := (B - T) + 2 * OverlayMargin;
+  Invalidate;
+end;
+
+procedure TPreviewOverlay.MouseMove(Shift: TShiftState; X, Y: Integer);
+begin
+  if (FMode <> omNone) and (FTarget <> nil) then
+    ApplyDrag(X, Y);
+end;
+
+procedure TPreviewOverlay.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  if (FMode <> omNone) and (FTarget <> nil) then
+    FForm.ControlMoved(FTarget,
+      Rect(FTarget.Left, FTarget.Top, FTarget.Left + FTarget.Width, FTarget.Top + FTarget.Height), True);
+  FMode := omNone;
+  MouseCapture := False;
+end;
+
+procedure TForm_DFMPreview.PreviewControlMouseDown(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  if (Button <> mbLeft) or not (Sender is TControl) then Exit;
+  selectControl(TControl(Sender));
+  if Assigned(PreviewOverlay) then
+    PreviewOverlay.Target := TControl(Sender);
+end;
+
+{$IFDEF FPC}
+procedure TPreviewMouseHelper.SetPreviewMouseDown(const H: TMouseEvent);
+begin
+  OnMouseDown := H;
+end;
+{$ENDIF}
+
+procedure TForm_DFMPreview.InstallPreviewEditing;
+var
+  i: Integer;
+  C: TControl;
+  Item: TMenuItem;
+  procedure InstallInto(Parent: TWinControl);
+  var
+    k: Integer;
+  begin
+    for k := 0 to Parent.ControlCount - 1 do
+    begin
+      C := Parent.Controls[k];
+      if C is TPreviewOverlay then Continue;
+      C.SetPreviewMouseDown(PreviewControlMouseDown);
+      C.PopupMenu := PreviewMenu;
+      if C is TWinControl then
+        InstallInto(TWinControl(C));
+    end;
+  end;
+begin
+  if PreviewOverlay = nil then
+    PreviewOverlay := TPreviewOverlay.Create(Self, Self);
+  if PreviewMenu = nil then
+  begin
+    PreviewMenu := TPopupMenu.Create(Self);
+    Item := TMenuItem.Create(PreviewMenu);
+    Item.Caption := 'Save'; Item.OnClick := PreviewMenuSaveClick;
+    PreviewMenu.Items.Add(Item);
+    Item := TMenuItem.Create(PreviewMenu);
+    Item.Caption := 'Reset'; Item.OnClick := PreviewMenuResetClick;
+    PreviewMenu.Items.Add(Item);
+    Item := TMenuItem.Create(PreviewMenu);
+    Item.Caption := '-';
+    PreviewMenu.Items.Add(Item);
+    Item := TMenuItem.Create(PreviewMenu);
+    Item.Caption := 'Show hidden controls';
+    Item.Checked := Form_DFMMain.TB_ShowHidden.Down;
+    Item.OnClick := PreviewMenuShowHiddenClick;
+    PreviewMenu.Items.Add(Item);
+    Item := TMenuItem.Create(PreviewMenu);
+    Item.Caption := 'Show non-visual components';
+    Item.OnClick := PreviewMenuShowNonVisualClick;
+    PreviewMenu.Items.Add(Item);
+    PopupMenu := PreviewMenu;
+  end;
+  for i := 0 to ControlCount - 1 do
+  begin
+    C := Controls[i];
+    if C is TPreviewOverlay then Continue;
+    C.SetPreviewMouseDown(PreviewControlMouseDown);
+    C.PopupMenu := PreviewMenu;
+    if C is TWinControl then
+      InstallInto(TWinControl(C));
+  end;
+  PreviewOverlay.PopupMenu := PreviewMenu;
+end;
+
+procedure TForm_DFMPreview.PreviewMenuSaveClick(Sender: TObject);
+begin
+  Form_DFMMain.SavePreviewChanges;
+end;
+
+procedure TForm_DFMPreview.PreviewMenuResetClick(Sender: TObject);
+begin
+  Form_DFMMain.ResetPreview;
+end;
+
+procedure TForm_DFMPreview.PreviewMenuShowHiddenClick(Sender: TObject);
+begin
+  Form_DFMMain.TB_ShowHidden.Down := not Form_DFMMain.TB_ShowHidden.Down;
+  (Sender as TMenuItem).Checked := Form_DFMMain.TB_ShowHidden.Down;
+  Form_DFMMain.RefreshPreview;
+end;
+
+procedure TForm_DFMPreview.PreviewMenuShowNonVisualClick(Sender: TObject);
+var
+  i: Integer;
+  LB: TListBox;
+begin
+  if NonVisualForm = nil then
+  begin
+    NonVisualForm := TForm.Create(nil);
+    NonVisualForm.BorderStyle := bsSizeToolWin;
+    NonVisualForm.Caption := 'Non-visual components';
+    NonVisualForm.Width := 260;
+    NonVisualForm.Height := 320;
+    NonVisualForm.Left := Left + Width + 8;
+    NonVisualForm.Top := Top;
+    LB := TListBox.Create(NonVisualForm);
+    LB.Parent := NonVisualForm;
+    LB.Align := alClient;
+    LB.OnClick := NonVisualListClick;
+    for i := 0 to ComponentCount - 1 do
+      if not (Components[i] is TControl) then
+        LB.Items.Add(Components[i].Name + ' : ' + Components[i].ClassName);
+  end;
+  if NonVisualForm.Visible then
+    NonVisualForm.Hide
+  else
+    NonVisualForm.Show;
+end;
+
+procedure TForm_DFMPreview.NonVisualListClick(Sender: TObject);
+var
+  LB: TListBox;
+  Name: string;
+  Node: TTreeNode;
+  p: Integer;
+begin
+  LB := Sender as TListBox;
+  if LB.ItemIndex < 0 then Exit;
+  Name := LB.Items[LB.ItemIndex];
+  p := Pos(' : ', Name);
+  if p > 0 then Name := Copy(Name, 1, p - 1);
+  Node := GetObjectNode(Name);
+  if Assigned(Node) then
+  begin
+    Node.Selected := True;
+    Node.Expand(False);
+  end;
+end;
+
+{$ENDIF}
 
 //form-private
 procedure TForm_DFMPreview.ControlMoved(Control:TControl;NewRect:TRect;SelectNode:Boolean);
@@ -422,6 +782,9 @@ end;
 
 procedure TForm_DFMPreview.FormDestroy(Sender: TObject);
 begin
+{$IFDEF FPC}
+  if Assigned(NonVisualForm) then FreeAndNil(NonVisualForm);
+{$ENDIF}
   fcopylist.free;
   if assigned(me) then me.free;
   CV.free;

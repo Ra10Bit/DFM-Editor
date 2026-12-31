@@ -293,6 +293,9 @@ type
     { Public-Deklarationen }
     NodeChanged:Boolean;
     procedure UpdateToolbar;
+    procedure SavePreviewChanges;
+    procedure ResetPreview;
+    procedure RefreshPreview;
   end;
 
 var
@@ -1101,26 +1104,58 @@ begin
   pagecontrol1Change(Pagecontrol1);
 end;
 
-procedure TForm_DFMMain.TB_GenPreviewClick(Sender: TObject);
-var s:string;
-    p:integer;
+procedure TForm_DFMMain.RefreshPreview;
+var
+  s: string;
+  p: integer;
 begin
-  if (sender=TB_GenPreview) or (sender=MI_GenPreview) then
+  Generate(usg_Preview);
+  if memo_output.Text <> '' then
   begin
-    generate(usg_Preview);
+    Classes_u.loading := true;
+    try
+      form_DFMPreview.close;
+      s := memo_output.lines.Strings[0];
+      p := pos(':', s);
+      s := lowercase(trim(copy(s, p + 1, length(s) - p)));
+      if s = 'tform_dfmpreview' then
+        AssignDFMToForm(memo_output.lines, LoadedFile);
+    finally
+      Classes_u.loading := false;
+    end;
+  end
+  else
+    showmessage(LocalizeString('Msg_NoOutput'));
+end;
+
+procedure TForm_DFMMain.TB_GenPreviewClick(Sender: TObject);
+begin
+  if (sender = TB_GenPreview) or (sender = MI_GenPreview) then
+    RefreshPreview;
+end;
+
+procedure TForm_DFMMain.SavePreviewChanges;
+var
+  ext: string;
+begin
+  if Treeview1.Items.Count = 0 then Exit;
+  Generate(usg_save);
+  if (memo_output.Text <> '') and (LoadedFile <> '') then
+  begin
+    ext := lowercase(ExtractFileExt(LoadedFile));
+    dfmparse_u.SaveDFMFile(LoadedFile, memo_output.lines,
+      TB_BinForm.Down and (ext <> '.lfm'));
+    FileChanged := false;
   end;
-  if memo_output.Text<>'' then
+end;
+
+procedure TForm_DFMMain.ResetPreview;
+begin
+  if (LoadedFile <> '') and (dt = dtFile) then
   begin
-    //first check if output valid
-    Classes_u.loading:=true;
-    form_DFMPreview.close;
-    s:=memo_output.lines.Strings[0];
-    p:=pos(':',s);
-    s:=lowercase(trim(copy(s,p+1,length(s)-p)));
-    if s='tform_dfmpreview' then
-      AssignDFMToForm(memo_output.lines, LoadedFile);
-    Classes_u.loading:=false;
-  end else showmessage(LocalizeString('Msg_NoOutput'));
+    LoadDFMFile(LoadedFile);
+    RefreshPreview;
+  end;
 end;
 
 procedure TForm_DFMMain.TB_AddObjectClick(Sender: TObject);

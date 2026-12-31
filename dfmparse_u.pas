@@ -908,40 +908,291 @@ end;
 {$ENDIF}
 
 {$IFDEF FPC}
-procedure FillEmptyImageLists(Root: TComponent; const SourceFile: string);
-var
-  i: Integer;
-  IL: TImageList;
-  Png: TPortableNetworkGraphic;
-  Path: string;
+// --- preview icon loading: find the form's PAS file, read its {$R ...}
+// directives, parse the RC files (NAME TYPE "file"), and find
+// LoadFromResourceName(...) -> X.Images.AddSliced(...) bindings in the
+// PAS source. Falls back to icons/toolbar_16.png when no binding works.
+
+function FindPasForForm(const SourceFile: string): string;
 begin
-  if SourceFile = '' then Exit;
-  Path := ExtractFilePath(SourceFile) + 'icons\toolbar_16.png';
-  if not FileExists(Path) then
+  Result := ChangeFileExt(SourceFile, '.pas');
+  if not FileExists(Result) then Result := '';
+end;
+
+function FirstToken(const S: string): string;
+var p: Integer;
+begin
+  p := 1;
+  while (p <= Length(S)) and (S[p] in [' ', #9]) do Inc(p);
+  Result := '';
+  while (p <= Length(S)) and not (S[p] in [' ', #9, '}']) do
   begin
-    Path := ExtractFilePath(SourceFile) + 'toolbar_16.png';
-    if not FileExists(Path) then Exit;
+    Result := Result + S[p];
+    Inc(p);
   end;
-  for i := 0 to Root.ComponentCount - 1 do
-    if Root.Components[i] is TImageList then
+end;
+
+function RcFileEndOk(const Path: string): Boolean;
+var L: string;
+begin
+  L := LowerCase(Path);
+  Result := (Pos('*', Path) = 0) and (Copy(L, Length(L) - 3, 4) <> '.lfm') and
+            (Copy(L, Length(L) - 3, 4) <> '.lrs') and (Copy(L, Length(L) - 3, 4) <> '.res');
+end;
+
+// Parses one RC file into RcMap: Values[NAME] = TYPE|ABSOLUTE_FILE
+procedure ParseRcFile(const RcPath, PasDir: string; RcMap: TStringList);
+var
+  Lines: TStringList;
+  i, p: Integer;
+  Line, Rest, Name, Typ, FileName: string;
+begin
+  Lines := TStringList.Create;
+  try
+    Lines.LoadFromFile(RcPath);
+    for i := 0 to Lines.Count - 1 do
     begin
-      IL := TImageList(Root.Components[i]);
-      if IL.Count = 0 then
+      Line := Trim(Lines[i]);
+      if (Line = '') or (Line[1] = '/') or (Line[1] = '#') then Continue;
+      p := 1; Name := '';
+      while (p <= Length(Line)) and not (Line[p] in [' ', #9]) do
+      begin Name := Name + Line[p]; Inc(p); end;
+      while (p <= Length(Line)) and (Line[p] in [' ', #9]) do Inc(p);
+      Typ := '';
+      while (p <= Length(Line)) and not (Line[p] in [' ', #9]) do
+      begin Typ := Typ + Line[p]; Inc(p); end;
+      Rest := Copy(Line, p, Length(Line) - p + 1);
+      FileName := ''; p := 1;
+      while (p <= Length(Rest)) and (Rest[p] <> '"') do Inc(p);
+      if p <= Length(Rest) then
       begin
-        Png := TPortableNetworkGraphic.Create;
-        try
-          Png.LoadFromFile(Path);
-          // vertical strip of square icons, like rspages LoadActionIcons
-          IL.Width := Png.Width;
-          IL.Height := Png.Width;
-          IL.AddSliced(TCustomBitmap(Png), 1, Png.Height div Png.Width);
-          LogMsg('Preview: loaded ' + IntToStr(IL.Count) + ' icons from ' + Path);
-        except
-          on E: Exception do LogMsg('Preview: icon load failed: ' + E.Message);
-        end;
-        Png.Free;
+        Inc(p);
+        while (p <= Length(Rest)) and (Rest[p] <> '"') do
+        begin FileName := FileName + Rest[p]; Inc(p); end;
+      end;
+      if (Name <> '') and (FileName <> '') and
+         ((Typ = 'RCDATA') or (Typ = 'BITMAP') or (Typ = 'ICON') or (Typ = 'CURSOR')) then
+      begin
+        if FileExists(ExtractFilePath(RcPath) + FileName) then
+          RcMap.Values[Name] := Typ + '|' + ExtractFilePath(RcPath) + FileName
+        else if FileExists(PasDir + FileName) then
+          RcMap.Values[Name] := Typ + '|' + PasDir + FileName
+        else
+          RcMap.Values[Name] := Typ + '|';
       end;
     end;
+  except
+    on Exception do ;
+  end;
+  Lines.Free;
+end;
+
+function SplitTopLevel(const S: string; Sep: Char): TStringList;
+var
+  i, depth: Integer;
+  Cur: string;
+begin
+  Result := TStringList.Create;
+  Cur := ''; depth := 0;
+  for i := 1 to Length(S) do
+  begin
+    if S[i] = '(' then Inc(depth)
+    else if S[i] = ')' then Dec(depth);
+    if (S[i] = Sep) and (depth = 0) then
+    begin Result.Add(Cur); Cur := ''; end
+    else Cur := Cur + S[i];
+  end;
+  Result.Add(Cur);
+end;
+
+// Finds LoadFromResourceName(... 'NAME') -> X.Images.AddSliced(...) pairs.
+// Bindings: Values[NAME] = TargetComponent|Mode|FilePath, Mode = VERT,
+// HORZ or LIT:cols,rows.
+procedure FindIconBindings(const PasLines: TStringList; RcMap: TStringList; Bindings: TStringList);
+var
+  i, j, p, k, depth: Integer;
+  Line, LowLine, ResName, Seg, Args, Before, Target, Mode, RcVal, FilePath: string;
+  Parts: TStringList;
+begin
+  for i := 0 to PasLines.Count - 1 do
+  begin
+    Line := PasLines[i];
+    if Pos('loadfromresourcename', LowerCase(Line)) = 0 then Continue;
+    ResName := ''; p := Pos('''', Line);
+    if p > 0 then
+    begin
+      k := p + 1;
+      while (k <= Length(Line)) and (Line[k] <> '''') do
+      begin ResName := ResName + Line[k]; Inc(k); end;
+    end;
+    if (ResName = '') or (Bindings.IndexOf(ResName) >= 0) then Continue;
+    Target := ''; Mode := '';
+    for j := i + 1 to Min(i + 12, PasLines.Count - 1) do
+    begin
+      Seg := PasLines[j];
+      p := Pos('addsliced', LowerCase(Seg));
+      if p = 0 then Continue;
+      Before := Trim(Copy(Seg, 1, p - 1));
+      if (Before <> '') and (Before[Length(Before)] = '.') then
+        Before := Trim(Copy(Before, 1, Length(Before) - 1));
+      k := Pos('.', Before);
+      if k > 0 then Target := Trim(Copy(Before, 1, k - 1)) else Target := Before;
+      // balanced-paren argument scan after 'AddSliced'
+      Args := ''; depth := 0; k := p + Length('AddSliced');
+      while (k <= Length(Seg)) and (Seg[k] <> '(') do Inc(k);
+      if k <= Length(Seg) then
+      begin
+        Inc(k); depth := 1;
+        while (k <= Length(Seg)) and (depth > 0) do
+        begin
+          if Seg[k] = '(' then Inc(depth)
+          else if Seg[k] = ')' then Dec(depth);
+          if depth > 0 then Args := Args + Seg[k];
+          Inc(k);
+        end;
+      end;
+      if Pos('height div width', LowerCase(Args)) > 0 then Mode := 'VERT'
+      else if Pos('width div height', LowerCase(Args)) > 0 then Mode := 'HORZ'
+      else
+      begin
+        Parts := SplitTopLevel(Args, ',');
+        try
+          if (Parts.Count >= 3) and (TryStrToInt(Trim(Parts[1]), k)) and
+             (TryStrToInt(Trim(Parts[2]), p)) then
+            Mode := 'LIT:' + IntToStr(k) + ',' + IntToStr(p)
+          else Mode := 'VERT';
+        finally
+          Parts.Free;
+        end;
+      end;
+      Break;
+    end;
+    RcVal := RcMap.Values[ResName];
+    if (Target <> '') and (Mode <> '') and (Pos('|', RcVal) > 0) then
+    begin
+      FilePath := Copy(RcVal, Pos('|', RcVal) + 1, Length(RcVal));
+      if (FilePath <> '') and ((ExtractFileExt(FilePath) = '.png') or
+         (ExtractFileExt(FilePath) = '.bmp')) then
+        Bindings.Values[ResName] := Target + '|' + Mode + '|' + FilePath;
+    end;
+  end;
+end;
+
+function ImageListForComponent(C: TComponent): TCustomImageList;
+begin
+  Result := nil;
+  if C is TCustomActionList then Result := TCustomActionList(C).Images
+  else if C is TImageList then Result := TImageList(C);
+end;
+
+procedure LoadIconStrip(IL: TCustomImageList; const FilePath, Mode: string);
+var
+  G: TGraphic;
+  Png: TPortableNetworkGraphic;
+  Bmp: TBitmap;
+  W, H, Cols, Rows, IconSize, C1, C2: Integer;
+  Rest: string;
+begin
+  if ExtractFileExt(FilePath) = '.png' then
+  begin
+    Png := TPortableNetworkGraphic.Create;
+    G := Png;
+    Png.LoadFromFile(FilePath);
+  end
+  else if ExtractFileExt(FilePath) = '.bmp' then
+  begin
+    Bmp := TBitmap.Create;
+    G := Bmp;
+    Bmp.LoadFromFile(FilePath);
+  end
+  else Exit;
+  try
+    W := G.Width; H := G.Height;
+    if (W <= 0) or (H <= 0) then Exit;
+    IconSize := Min(W, H);
+    if Copy(Mode, 1, 4) = 'LIT:' then
+    begin
+      Rest := Copy(Mode, 5, Length(Mode));
+      C1 := 1; C2 := 1;
+      if (Pos(',', Rest) > 0) and TryStrToInt(Copy(Rest, 1, Pos(',', Rest) - 1), C1) and
+         TryStrToInt(Copy(Rest, Pos(',', Rest) + 1, Length(Rest)), C2) then
+      begin Cols := C1; Rows := C2; end
+      else begin Cols := 1; Rows := H div IconSize; end;
+    end
+    else if Mode = 'HORZ' then begin Cols := W div IconSize; Rows := 1; end
+    else begin Cols := 1; Rows := H div IconSize; end; // VERT (default)
+    if (Cols < 1) or (Rows < 1) then Exit;
+    IL.Width := IconSize;
+    IL.Height := IconSize;
+    IL.AddSliced(TCustomBitmap(G), Cols, Rows);
+    LogMsg('Preview: loaded ' + IntToStr(IL.Count) + ' icons from ' + FilePath);
+  except
+    on E: Exception do LogMsg('Preview: icon load failed: ' + E.Message);
+  end;
+  G.Free;
+end;
+
+procedure FillEmptyImageLists(Root: TComponent; const SourceFile: string);
+var
+  PasPath, PasDir, RcPath, LowLine, V, Target, Mode, FilePath: string;
+  i, p: Integer;
+  PasLines, RcMap, Bindings: TStringList;
+  C: TComponent;
+  IL: TCustomImageList;
+  Loaded: Boolean;
+begin
+  if SourceFile = '' then Exit;
+  Loaded := False; // kept for structure; bindings-only now
+  PasPath := FindPasForForm(SourceFile);
+  if PasPath <> '' then
+  begin
+    PasDir := ExtractFilePath(PasPath);
+    PasLines := TStringList.Create;
+    RcMap := TStringList.Create;
+    Bindings := TStringList.Create;
+    try
+      PasLines.LoadFromFile(PasPath);
+      for i := 0 to PasLines.Count - 1 do
+      begin
+        LowLine := LowerCase(PasLines[i]);
+        p := Pos('{$r', LowLine);
+        if p = 0 then Continue;
+        RcPath := FirstToken(Copy(PasLines[i], p + 3, Length(PasLines[i]) - p - 2));
+        if (RcPath <> '') and RcFileEndOk(RcPath) and FileExists(PasDir + RcPath) then
+          ParseRcFile(PasDir + RcPath, PasDir, RcMap);
+      end;
+      FindIconBindings(PasLines, RcMap, Bindings);
+      for i := 0 to Bindings.Count - 1 do
+      begin
+        V := Bindings.Values[Bindings.Names[i]];
+        Target := ''; Mode := ''; FilePath := '';
+        p := Pos('|', V);
+        if p > 0 then
+        begin
+          Target := Copy(V, 1, p - 1);
+          V := Copy(V, p + 1, Length(V) - p);
+          p := Pos('|', V);
+          if p > 0 then
+          begin Mode := Copy(V, 1, p - 1); FilePath := Copy(V, p + 1, Length(V) - p); end;
+        end;
+        C := Root.FindComponent(Target);
+        if C = nil then
+        begin
+          LogMsg('Preview: icon binding target not found: ' + Target);
+          Continue;
+        end;
+        IL := ImageListForComponent(C);
+        if (IL <> nil) and (IL.Count = 0) and FileExists(FilePath) then
+        begin
+          LoadIconStrip(IL, FilePath, Mode);
+          Loaded := True;
+        end;
+      end;
+    except
+      on Exception do ;
+    end;
+    PasLines.Free; RcMap.Free; Bindings.Free;
+  end;
 end;
 {$ENDIF}
 
@@ -985,6 +1236,7 @@ begin
         Form_DFMPreview := TForm_DFMPreview(NewRoot);
         Form_DFMPreview.Show;
         FillEmptyImageLists(Form_DFMPreview, SourceFile);
+        Form_DFMPreview.InstallPreviewEditing;
         form_dfmPreview.Realign;//avoid problems with window-state=wsMaximized; must be after show
       except
         on E: Exception do
