@@ -282,7 +282,6 @@ type
     procedure disableClose(disable:Boolean);
     procedure Generate(usage:byte);
     procedure LoadDFM;
-    procedure LoadDFMFile(filename:string);
     procedure LoadResourceForm(filename:string);
     procedure ShowCurrentLine(memo:Tmemo);
     procedure WMDropFiles(var Msg: TWMDropFiles); message WM_DROPFILES;
@@ -292,6 +291,7 @@ type
   public
     { Public-Deklarationen }
     NodeChanged:Boolean;
+    procedure LoadDFMFile(filename:string);
     procedure UpdateToolbar;
     procedure SavePreviewChanges;
     procedure ResetPreview;

@@ -34,6 +34,8 @@ begin
   Application.CreateForm(TForm_DFMPalette, Form_DFMPalette);
   Application.CreateForm(TForm_DFMAdd, Form_DFMAdd);
   loading := False;
+  // tests run from tests\; class replacements live in the repo root
+  CompFile := ExtractFilePath(ParamStr(0)) + '..\components.obj';
   Application.ProcessMessages;
   try
     SrcSL := TStringList.Create;

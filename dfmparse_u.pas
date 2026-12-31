@@ -20,6 +20,7 @@ uses
   Classes_u;
 
 procedure LoadDFM(TV:TTreeview;SourceSL,ObjectList:TStrings;callback:TCallbackEvent);
+
 function Generate(treeview:TTreeview;usage:byte;{output:TStrings;}ShowHidden,EnableControls:Boolean;callback:TCallbackEvent):string;
 
 function LoadDFMFile(filename:string;DestSL:TStrings):boolean;
@@ -35,7 +36,25 @@ function RemoveUnwanted(Treeview:TTreeview):integer;
 
 implementation
 
-uses main_u, preview_u, functions_u, rttifunctions_u,localize_u,convert_u, log_u{$IFDEF FPC}, LResources, ActnList, ImgList{$ENDIF};
+uses main_u, preview_u, functions_u, rttifunctions_u,localize_u,convert_u, log_u{$IFDEF FPC}, Types, LResources, ActnList, ImgList{$ENDIF};
+
+type
+{$IFDEF FPC}
+  // GetControlClassDefaultSize is protected in TControl; a class helper
+  // can still call it.
+  TPreviewControlHelper = class helper for TControl
+    function PreviewDefaultSize: TSize;
+  end;
+{$ENDIF}
+
+{$IFDEF FPC}
+function TPreviewControlHelper.PreviewDefaultSize: TSize;
+begin
+  Result := GetControlClassDefaultSize;
+end;
+{$ENDIF}
+
+
 
 //laden
 function RemoveLineBreaks(const S: string;RemoveSpaces:boolean): string;
@@ -273,6 +292,7 @@ begin
   begin
     inc(line);
     s:=trim(src.strings[line]);
+    if pos('>',s)>0 then break; // terminator: no node for '>'
     p:=pos('>',s);
     if p=0 then
       p:=length(s)+1;
@@ -403,12 +423,14 @@ var tn_item,tn_prop:TTreenode;
     propertyExists:boolean;
     cname,c2name:string;
     sl:TStringlist;
+    collectionUnknown:boolean;
 begin
   //slOut.Add
   result:='<'{(stringofchar(' ',tn.level*2)+copy(tn.Text,1,length(tn.text)-1))}+#13#10;
   tn_item:=tn.GetNext;
   cname:='';
   sl:=TStringlist.create;
+  collectionUnknown:=false;
   while assigned(tn_item) and (tn_item.Level>tn.level) do
   begin
     {slout.add}
@@ -422,10 +444,14 @@ begin
         c2name:= getCollectionClass(cname,GetPropertyName(tn));
         C1:=GetClassDef(c2name);
         if assigned(C1) then
-          GetcomponentProps(c1.classname,sl,false);
+          GetcomponentProps(c1.classname,sl,false)
+        else
+          // item class unknown (e.g. unregistered LCL collection item):
+          // keep all properties instead of dropping them
+          collectionUnknown:=true;
       end;
       //ggf. lowercase implementieren
-      propertyExists:=(sl.indexof(GetPropertyName(tn_prop))>=0);
+      propertyExists:=collectionUnknown or (sl.indexof(GetPropertyName(tn_prop))>=0);
       if propertyExists or (usage=usg_save) then
       begin
         if assigned(tn_prop.Data) then
@@ -623,6 +649,8 @@ var i,j,oldlevel,p,pStep,pNext,C:integer;
     Comp: TComponent;
     C1:TClass;
     ignoreSl,replacePropsSl:TStringlist;
+    ds: TSize;
+    Ctrl: TControl;
 begin
   result:='';
   ShowHidden:=ShowHidden and (usage=usg_Preview);
@@ -708,6 +736,22 @@ begin
           end;
           CC := TComponentClass(C1);
           Comp := CC.Create(nil);
+{$IFDEF FPC}
+          // LCL: SetInitialBounds is a no-op while csLoading, so a control
+          // whose source omits Width/Height would get 0 and stay invisible.
+          // Emit the class default for any missing bound.
+          if (usage = usg_preview) and (Comp is TControl) then
+          begin
+            Ctrl := TControl(Comp);
+            ds := Ctrl.PreviewDefaultSize;
+            if getPropertyNode(tn, 'Width') = nil then
+              result := result + stringofchar(' ', 2 * tn.level + 2) +
+                'Width = ' + IntToStr(ds.CX) + #13#10;
+            if getPropertyNode(tn, 'Height') = nil then
+              result := result + stringofchar(' ', 2 * tn.level + 2) +
+                'Height = ' + IntToStr(ds.CY) + #13#10;
+          end;
+{$ENDIF}
         end;
       end else result:=result+stringofchar(' ',2*tn.level)+tn.text+#13#10;
     end;
