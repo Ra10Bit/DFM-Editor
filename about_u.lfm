@@ -1,0 +1,102 @@
+object Form_DFMAbout: TForm_DFMAbout
+  Tag = 1
+  Left = 211
+  Top = 112
+  BorderIcons = [biSystemMenu]
+  BorderStyle = bsSingle
+  ClientHeight = 152
+  ClientWidth = 228
+  Font.Charset = DEFAULT_CHARSET
+  Font.Color = clWindowText
+  Font.Height = -11
+  Font.Name = 'MS Sans Serif'
+  Font.Style = []
+  OnCreate = FormCreate
+  PixelsPerInch = 96
+  TextHeight = 13
+  object Image1: TImage
+    Left = 4
+    Top = 4
+    Width = 32
+    Height = 32
+  end
+  object Label1: TLabel
+    Left = 40
+    Top = 4
+    Width = 185
+    Height = 45
+    AutoSize = False
+    Caption = 'DFM-Editor'#13#13'(C) 2006 Frank Wunderlich'
+  end
+  object Lbl_ProjectPage: TLabel
+    Left = 40
+    Top = 56
+    Width = 60
+    Height = 13
+    Cursor = crHandPoint
+    Hint = 'project-page'
+    Caption = 'project-page'
+    Font.Charset = DEFAULT_CHARSET
+    Font.Color = clBlue
+    Font.Height = -11
+    Font.Name = 'MS Sans Serif'
+    Font.Style = []
+    ParentFont = False
+    ParentShowHint = False
+    ShowHint = True
+    OnClick = LinkLabelClick
+  end
+  object Lbl_EMail: TLabel
+    Left = 40
+    Top = 72
+    Width = 25
+    Height = 13
+    Cursor = crHandPoint
+    Hint = 'e-mail'
+    Caption = 'e-mail'
+    Font.Charset = DEFAULT_CHARSET
+    Font.Color = clBlue
+    Font.Height = -11
+    Font.Name = 'MS Sans Serif'
+    Font.Style = []
+    ParentFont = False
+    ParentShowHint = False
+    ShowHint = True
+    OnClick = LinkLabelClick
+  end
+  object Lbl_Homepage: TLabel
+    Left = 40
+    Top = 88
+    Width = 52
+    Height = 13
+    Cursor = crHandPoint
+    Hint = 'authors homepage'
+    Caption = 'authors homepage'
+    Font.Charset = DEFAULT_CHARSET
+    Font.Color = clBlue
+    Font.Height = -11
+    Font.Name = 'MS Sans Serif'
+    Font.Style = []
+    ParentFont = False
+    ParentShowHint = False
+    ShowHint = True
+    OnClick = LinkLabelClick
+  end
+  object Lbl_TranslationBy: TLabel
+    Left = 40
+    Top = 108
+    Width = 3
+    Height = 13
+  end
+  object Btn_OK: TButton
+    Left = 4
+    Top = 124
+    Width = 221
+    Height = 25
+    Cancel = True
+    Caption = 'OK'
+    Default = True
+    ModalResult = 1
+    TabOrder = 0
+  end
+end

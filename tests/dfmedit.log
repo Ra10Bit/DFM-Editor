@@ -1,0 +1,9 @@
+2026-12-31 15:40:11 EDIT_SMOKE: 7 property nodes in tests/fixtures/form_one.lfm
+2026-12-31 15:40:11 EDIT_SMOKE: editing "Left = 770"
+2026-12-31 15:40:11 EDIT_SMOKE: editing "Height = 670"
+2026-12-31 15:40:11 EDIT_SMOKE: editing "Top = 366"
+2026-12-31 15:40:11 EDIT_SMOKE: editing "Width = 933"
+2026-12-31 15:40:11 EDIT_SMOKE: editing "Caption = 'Main Form'"
+2026-12-31 15:40:11 EDIT_SMOKE: editing "DesignTimePPI = 144"
+2026-12-31 15:40:12 EDIT_SMOKE: editing "OnCreate = FormCreate"
+2026-12-31 15:40:12 EDIT_SMOKE: OK tests/fixtures/form_one.lfm

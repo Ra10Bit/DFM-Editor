@@ -1,0 +1,118 @@
+object Form_DFMPalette: TForm_DFMPalette
+  Tag = 7
+  Left = 239
+  Top = 66
+  Width = 700
+  Height = 110
+  BorderIcons = []
+  Caption = 'Palette'
+  Color = clBtnFace
+  Font.Charset = DEFAULT_CHARSET
+  Font.Color = clWindowText
+  Font.Height = -11
+  Font.Name = 'MS Sans Serif'
+  Font.Style = []
+  FormStyle = fsStayOnTop
+  KeyPreview = True
+  OldCreateOrder = True
+  OnCreate = FormCreate
+  OnResize = FormResize
+  PixelsPerInch = 96
+  TextHeight = 13
+  object Panel1: TPanel
+    Left = 0
+    Top = 0
+    Width = 109
+    Height = 71
+    Align = alLeft
+    TabOrder = 0
+    object Btn_Actions: TButton
+      Left = 8
+      Top = 8
+      Width = 93
+      Height = 25
+      Caption = 'actions'
+      TabOrder = 0
+      OnClick = Btn_ActionsClick
+    end
+  end
+  object PageControl1: TPageControl
+    Left = 109
+    Top = 0
+    Width = 575
+    Height = 71
+    Align = alClient
+    TabOrder = 1
+  end
+  object Popup_EditDFM: TPopupMenu
+    OnPopup = Popup_EditDFMPopup
+    Left = 160
+    Top = 32
+    object MI_ChangeFocus: TMenuItem
+      Caption = 'change focus'
+      Checked = True
+      OnClick = CheckMenuItem
+    end
+    object MI_IgnoreFormMove: TMenuItem
+      Caption = 'ignore form move'
+      OnClick = CheckMenuItem
+    end
+    object N1: TMenuItem
+      Caption = '-'
+    end
+    object MI_KeepZOrder: TMenuItem
+      Caption = 'keep z-order'
+      Checked = True
+      OnClick = CheckMenuItem
+    end
+    object MI_MoveTop: TMenuItem
+      Caption = 'Move to front'#9'Shift+Ctrl+Up'
+      OnClick = MI_MoveTopClick
+    end
+    object MI_MoveBottom: TMenuItem
+      Caption = 'Move to back'#9'Shift+Ctrl+Down'
+      OnClick = MI_MoveBottomClick
+    end
+    object N2: TMenuItem
+      Caption = '-'
+    end
+    object MI_Edit: TMenuItem
+      Caption = 'edit'#9'Enter'
+      OnClick = MI_EditClick
+    end
+    object MI_Delete: TMenuItem
+      Caption = 'delete'#9'Del'
+      OnClick = MI_DeleteClick
+    end
+    object MI_AddObject: TMenuItem
+      Caption = 'new object'#9'Insert'
+      OnClick = MI_AddObjectClick
+    end
+    object N3: TMenuItem
+      Caption = '-'
+    end
+    object MI_Copy: TMenuItem
+      Caption = 'copy#9Ctrl+C'
+      OnClick = MI_CopyClick
+    end
+    object MI_Cut: TMenuItem
+      Caption = 'cut#9Ctrl+X'
+      OnClick = MI_CutClick
+    end
+    object MI_Paste: TMenuItem
+      Caption = 'paste#9Ctrl+V'
+      OnClick = MI_PasteClick
+    end
+    object N4: TMenuItem
+      Caption = '-'
+    end
+    object MI_Close: TMenuItem
+      Caption = 'close form'
+      OnClick = MI_CloseClick
+    end
+  end
+  object ImageList1: TImageList
+    Left = 160
+    Top = 4
+  end
+end

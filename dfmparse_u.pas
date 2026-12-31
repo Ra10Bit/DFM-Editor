@@ -25,7 +25,7 @@ function Generate(treeview:TTreeview;usage:byte;{output:TStrings;}ShowHidden,Ena
 function LoadDFMFile(filename:string;DestSL:TStrings):boolean;
 procedure SaveDFMFile(filename:string;SourceSL:TStrings;Binary:boolean);
 
-procedure AssignDFMToForm(SourceSL:TStrings);
+procedure AssignDFMToForm(SourceSL:TStrings; const SourceFile:string='');
 function GetImageDFMData(image:TImage;PictureHeader:Boolean):string;
 function AssignDFMToImage(image:TImage;data:string):boolean;
 function GetImageListDFMData(imagelist:TImageList):string;
@@ -35,7 +35,7 @@ function RemoveUnwanted(Treeview:TTreeview):integer;
 
 implementation
 
-uses main_u, preview_u, functions_u, rttifunctions_u,localize_u,convert_u;
+uses main_u, preview_u, functions_u, rttifunctions_u,localize_u,convert_u, log_u{$IFDEF FPC}, LResources, ActnList, ImgList{$ENDIF};
 
 //laden
 function RemoveLineBreaks(const S: string;RemoveSpaces:boolean): string;
@@ -477,8 +477,16 @@ const
   Props:array[1..7] of string =('Width','Height','Left','Top','Align','Visible','Enabled');
 begin
   p:=pos(':',s);
-  cName:=trim(copy(s,p+1,length(s)-p));
-  {output.add}result:=(stringofchar(' ',2*(tn.level))+copy(s,1,p)+'TUnknownControl')+#13#10;
+  if p=0 then
+  begin
+    //no class in the tree line: use the name after 'object', if any
+    if copy(s,1,6)='object' then cName:=trim(copy(s,7,length(s)-6)) else cName:='Unknown';
+    result:=(stringofchar(' ',2*(tn.level))+'object '+cName+':TUnknownControl')+#13#10;
+  end else
+  begin
+    cName:=trim(copy(s,p+1,length(s)-p));
+    {output.add}result:=(stringofchar(' ',2*(tn.level))+copy(s,1,p)+'TUnknownControl')+#13#10;
+  end;
   for j:=low(Props) to High(props) do
   begin
     proptn:=getPropertyNode(tn,Props[j]);
@@ -512,7 +520,6 @@ var DFMText:TStringlist;
     tn,tn_prop:TTreeNode;
     s:string;
 begin
-  //showmessage(filename);
   TV.items.clear;
   ObjectList.Clear;
   DFMText:=Tstringlist.Create;
@@ -597,7 +604,7 @@ begin
     begin
       tn.Expand(false);
       if tn.HasChildren then
-        tn.Item[0].Expand(false);
+        tn.GetFirstChild.Expand(false);
     end;
   finally
     if (assigned(callback)) then
@@ -611,7 +618,7 @@ function Generate(treeview:TTreeview;usage:byte;{output:TStrings;}ShowHidden,Ena
 var i,j,oldlevel,p,pStep,pNext,C:integer;
     tn,tn2:TTreenode;
     ignorecontrol,propertyExists:boolean;
-    s,cName,prop,value,temp:string;
+    s,cName,prop,value,temp,origName:string;
     CC: TComponentClass;
     Comp: TComponent;
     C1:TClass;
@@ -655,15 +662,25 @@ begin
         if tn.level=0 then
         begin
           //output.Add
-          result:=result+(copy(s,1,p)+'TForm_DFMPreview')+#13#10;
+          if p=0 then
+          begin
+            if copy(s,1,6)='object' then
+              result:=result+('object '+trim(copy(s,7,length(s)-6))+':TForm_DFMPreview')+#13#10
+            else
+              result:=result+('object Unknown:TForm_DFMPreview')+#13#10;
+          end else
+            result:=result+(copy(s,1,p)+'TForm_DFMPreview')+#13#10;
           cName:='TForm';
-        end else cName:=trim(copy(s,p+1,length(s)-p));
+        end else if p=0 then cName:='' else cName:=trim(copy(s,p+1,length(s)-p));
         GetReplacementProperties(CName,replacePropsSl);
         C1:=GetClass(cName);
         if not assigned(C1) then //look for replacement in property-file if current type not found
         begin
+          origName:=cName;
           cName:=GetReplacement(cName,ignoreSl);
           C1:=GetClass(cName);
+          if not assigned(C1) then
+            LogMsg('Unknown class: ' + origName + ' (replacement: ' + cName + ')');
         end;
         if c1=nil then
         begin
@@ -717,6 +734,8 @@ begin
               temp:=copy(prop,1,pos('.',prop)-1)
             else temp:=prop;
             propertyExists:=isProperty(Comp,temp) and (ignoreSl.IndexOf(lowercase(temp))=-1);
+            if not propertyExists then
+              LogMsg('Unknown property: ' + prop + ' on ' + cName);
             if ((isFirstChar(pchar(value),'f')) and (isCharAtPos(pchar(value),'s',2))) then
             begin
               propertyexists:=propertyexists and not (value='fsMDIChild');
@@ -842,7 +861,7 @@ begin
         DestSL.LoadFromStream(OutStream);
       end;
     except
-      showmessage(format(LocalizeString('Msg_CannotLoad'),[Filename]));
+      on E: Exception do LogMsg('Failed to open ' + Filename + ': ' + E.ClassName + ': ' + E.Message);
     end;
   finally
     InStream.Free;
@@ -875,15 +894,117 @@ begin
 end;
 
 //assignment
-procedure AssignDFMToForm(SourceSL:TStrings);
+{$IFDEF FPC}
+procedure FindPreviewClass(Reader: TReader; const ClassName: string;
+  var ComponentClass: TComponentClass);
+var cl: TPersistentClass;
+begin
+  cl := GetClass(ClassName);
+  if Assigned(cl) and cl.InheritsFrom(TComponent) then
+    ComponentClass := TComponentClass(cl)
+  else
+    LogMsg('Unknown class in preview: ' + ClassName);
+end;
+{$ENDIF}
+
+{$IFDEF FPC}
+procedure FillEmptyImageLists(Root: TComponent; const SourceFile: string);
+var
+  i: Integer;
+  IL: TImageList;
+  Png: TPortableNetworkGraphic;
+  Path: string;
+begin
+  if SourceFile = '' then Exit;
+  Path := ExtractFilePath(SourceFile) + 'icons\toolbar_16.png';
+  if not FileExists(Path) then
+  begin
+    Path := ExtractFilePath(SourceFile) + 'toolbar_16.png';
+    if not FileExists(Path) then Exit;
+  end;
+  for i := 0 to Root.ComponentCount - 1 do
+    if Root.Components[i] is TImageList then
+    begin
+      IL := TImageList(Root.Components[i]);
+      if IL.Count = 0 then
+      begin
+        Png := TPortableNetworkGraphic.Create;
+        try
+          Png.LoadFromFile(Path);
+          // vertical strip of square icons, like rspages LoadActionIcons
+          IL.Width := Png.Width;
+          IL.Height := Png.Width;
+          IL.AddSliced(TCustomBitmap(Png), 1, Png.Height div Png.Width);
+          LogMsg('Preview: loaded ' + IntToStr(IL.Count) + ' icons from ' + Path);
+        except
+          on E: Exception do LogMsg('Preview: icon load failed: ' + E.Message);
+        end;
+        Png.Free;
+      end;
+    end;
+end;
+{$ENDIF}
+
+procedure AssignDFMToForm(SourceSL:TStrings; const SourceFile:string='');
 var
   OutStream,InStream:TMemoryStream;
+{$IFDEF FPC}
+  OnFind: TFindComponentClassEvent;
+  BinStream: TMemoryStream;
+  Reader: TReader;
+  DestroyDriver: Boolean;
+  DriverRef: TAbstractObjectReader;
+  NewRoot: TComponent;
+{$ENDIF}
 begin
   OutStream := TMemorystream.Create;
   InStream := TMemoryStream.Create;
   try
     sourceSL.SaveToStream(InStream);
     InStream.Seek(0, 0);
+{$IFDEF FPC}
+    // LCL preview: convert text to binary, then let TReader create a fresh
+    // TForm_DFMPreview (ReadComponentFromBinaryStream misreads the root
+    // class name in this LCL build, and FindClass raises for unregistered
+    // classes, so the reader path is used instead).
+    BinStream := TMemoryStream.Create;
+    Reader := nil;
+    try
+      InStream.Seek(0, 0);
+      LRSObjectTextToBinary(InStream, BinStream);
+      BinStream.Position := 0;
+      DestroyDriver := False;
+      Reader := CreateLRSReader(BinStream, DestroyDriver);
+      TMethod(OnFind).Data := nil;
+      TMethod(OnFind).Code := @FindPreviewClass;
+      Reader.OnFindComponentClass := OnFind;
+      Form_DFMPreview.Free;
+      loading := true;
+      try
+        NewRoot := Reader.ReadRootComponent(nil);
+        Form_DFMPreview := TForm_DFMPreview(NewRoot);
+        Form_DFMPreview.Show;
+        FillEmptyImageLists(Form_DFMPreview, SourceFile);
+        form_dfmPreview.Realign;//avoid problems with window-state=wsMaximized; must be after show
+      except
+        on E: Exception do
+          LogMsg('Failed to preview form: ' + E.ClassName + ': ' + E.Message);
+      end;
+    finally
+      if Assigned(Reader) then
+      begin
+        if DestroyDriver then
+        begin
+          DriverRef := Reader.Driver;
+          Reader.Free;
+          DriverRef.Free;
+        end else
+          Reader.Free;
+      end;
+      BinStream.Free;
+      loading := false;
+    end;
+{$ELSE}
     //ObjectTextToResource(InStream, OutStream);
     ConvertForm(ct_oTxt2Res,InStream,OutStream);
     OutStream.Seek(0, 0);
@@ -895,6 +1016,7 @@ begin
     Form_DFMPreview.Show;
     form_dfmPreview.Realign;//avoid problems with window-state=wsMaximized; must be after show
     loading:=false;
+{$ENDIF}
   finally
     OutStream.Free;
     InStream.Free;
@@ -1177,5 +1299,14 @@ begin
   sl_class.free;
   sl_all.free;
 end;
+
+
+{$IFDEF FPC}
+initialization
+  // actnlist.Register is IDE-only; without this GetClass('TActionList')
+  // is nil and Generate drops the whole action list (menu/button captions)
+  RegisterClass(TActionList);
+  RegisterClass(TAction);
+{$ENDIF}
 
 end.

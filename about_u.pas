@@ -14,8 +14,8 @@ License: GPL ( http://gnu.org/licenses/gpl.html )
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs,
-  StdCtrls, ExtCtrls, shellapi;
+  Windows,Messages,SysUtils,Classes,Graphics,Controls,Forms,Dialogs,StdCtrls,
+  ExtCtrls,shellapi;
 
 type
   TForm_DFMAbout = class(TForm)
@@ -39,7 +39,7 @@ var
 
 implementation
 
-{$R *.DFM}
+{$IFDEF FPC}{$R *.lfm}{$ELSE}{$R *.DFM}{$ENDIF}
 
 uses Version_u,classes_u;
 

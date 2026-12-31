@@ -13,11 +13,18 @@ License: GPL ( http://gnu.org/licenses/gpl.html )
 
 interface
 
+{$IFDEF FPC}
+uses
+  SysUtils, Classes, Graphics, Controls, Forms, Dialogs, Messages,
+  StdCtrls, ComCtrls, typinfo, checklst, Spin, ExtCtrls, menus, LCLType,
+  Classes_u, Buttons, ImgList, ExtDlgs;
+{$ELSE}
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs,
   StdCtrls,ComCtrls,typinfo, checklst, Spin, ExtCtrls,menus,
 
   Classes_u, Buttons{$IFDEF DELPHI4_UP}, ImgList{$ENDIF}, ExtDlgs ;
+{$ENDIF}
 
 type
   TEditAction = (eaEditProperty,eaAddProperty,eaEditObject,eaAddObject);
@@ -50,8 +57,10 @@ type
         UD_Value: TUpDown;
         SB_Multiline:TSpeedButton;
         SB_ColorChooser: TSpeedButton;
+{$IFNDEF FPC}
         DateTimePicker1: TDateTimePicker;
         HotKey1: THotKey;
+{$ENDIF}
       PrevPanel: TPanel;
         Image1: TImage;
       Memo_Special: TMemo;
@@ -107,8 +116,10 @@ type
     procedure SB_ColorChooserClick(Sender: TObject);
     procedure CheckListBox1ClickCheck(Sender: TObject);
     procedure Memo_SpecialChange(Sender: TObject);
+{$IFNDEF FPC}
     procedure HotKey1Exit(Sender: TObject);
     procedure DateTimePicker1Change(Sender: TObject);
+{$ENDIF}
 
     procedure SB_OpenImageClick(Sender: TObject);
     procedure SB_SaveImageClick(Sender: TObject);
@@ -136,7 +147,9 @@ type
     procedure UpdatePreview(PropName:string);
     procedure updateValueField;
     procedure UpdateEditors;
+{$IFNDEF FPC}
     procedure WMGetMinMaxInfo(Var Msg: TMessage); Message WM_GETMINMAXINFO;
+{$ENDIF}
   public
     { Public-Deklarationen }
     procedure EditDFM(Action:TEditAction;BaseNode:TTreenode);
@@ -150,7 +163,7 @@ implementation
 uses main_u,dfmparse_u,localize_u, functions_u, rttifunctions_u, preview_u,
   inspector_u;
 
-{$R *.DFM}
+{$IFDEF FPC}{$R *.lfm}{$ELSE}{$R *.DFM}{$ENDIF}
 //private
 function TForm_DFMAdd.getCurrentType:TTypeKind;
 var cb:TCombobox;
@@ -209,8 +222,10 @@ begin
   ud_value.Visible:=false;
   sb_multiline.visible:=false;
   SB_ColorChooser.Visible:=false;
+{$IFNDEF FPC}
   DateTimePicker1.Visible:=false;
   Hotkey1.Visible:=false;
+{$ENDIF}
   image1.Picture.Assign(nil);
   image2.Picture.Assign(nil);
   CB_Value.width:=CB_Name.width;
@@ -262,6 +277,7 @@ procedure TForm_DFMAdd.UpdateEditors;
 var d:extended;
     ds:char;
 begin
+{$IFNDEF FPC}
   if hotkey1.Visible then
   begin
     hotkey1.HotKey:=StrToInt(cb_Value.text);
@@ -276,12 +292,15 @@ begin
       dtkTime: Datetimepicker1.time:=d;
     end;
   end;
+{$ENDIF}
 end;
 
+{$IFNDEF FPC}
 Procedure TForm_DFMAdd.WMGetMinMaxInfo(Var Msg: TMessage);
 Begin
   PMinMaxInfo(Msg.lParam)^.ptMinTrackSize:= Point(Add_MinWidth, Add_MinHeight);
 End;
+{$ENDIF}
 
 //public
 procedure TForm_DFMAdd.EditDFM(Action:TEditAction;BaseNode:TTreenode);
@@ -451,8 +470,10 @@ begin
   CB_Name.width:=CB_Name.width;
   CB_SubClass.width:=CB_Name.width;
   CB_SpecialType.width:=CB_Name.width;
+{$IFNDEF FPC}
   Hotkey1.width:=CB_Name.width;
   DateTimePicker1.width:=CB_Name.width;
+{$ENDIF}
   CB_Value.width:=CB_Name.width;
   Pnl_Count.Width:=cb_name.width;
   Pnl_Special.width:=Pnl_CB.width;
@@ -582,6 +603,7 @@ begin
         getColorValues(CB_Value.Items.append)
       else if TTypeObject(CB.Items.objects[i]).TypeName='TFontCharset' then
         getCharsetValues(CB_Value.Items.append)
+{$IFNDEF FPC}
       else if not DateTimePicker1.Visible and (TTypeObject(CB.Items.objects[i]).TypeName='TDate') then
       begin
         DateTimePicker1.Kind:=dtkDate;
@@ -600,6 +622,7 @@ begin
         Hotkey1.HotKey:=0;
         HotKey1Exit(nil);
       end
+{$ENDIF}
       else
         ti:=findTypeInfo(TTypeObject(CB.Items.objects[i]).TypeName);
 
@@ -816,6 +839,7 @@ begin
     CB_Value.Text:=Memo_Special.Text;
 end;
 
+{$IFNDEF FPC}
 procedure TForm_DFMAdd.HotKey1Exit(Sender: TObject);
 begin
   cb_Value.Text:=IntToStr(Hotkey1.hotkey);
@@ -832,6 +856,7 @@ begin
   end;
   decimalSeparator:=ds;
 end;
+{$ENDIF}
 
 //################################# buttons #################################
 procedure TForm_DFMAdd.SB_OpenImageClick(Sender: TObject);

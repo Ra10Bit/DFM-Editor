@@ -1,0 +1,58 @@
+object Form_DFMChooseRes: TForm_DFMChooseRes
+  Tag = 3
+  Left = 486
+  Top = 130
+  Width = 204
+  Height = 261
+  BorderIcons = [biSystemMenu]
+  Caption = 'choose form'
+  Color = clBtnFace
+  Font.Charset = DEFAULT_CHARSET
+  Font.Color = clWindowText
+  Font.Height = -11
+  Font.Name = 'MS Sans Serif'
+  Font.Style = []
+  OldCreateOrder = True
+  PixelsPerInch = 96
+  TextHeight = 13
+  object ListBox1: TListBox
+    Left = 0
+    Top = 0
+    Width = 188
+    Height = 193
+    Align = alClient
+    ItemHeight = 13
+    TabOrder = 0
+    OnDblClick = Btn_OKClick
+  end
+  object Panel1: TPanel
+    Left = 0
+    Top = 193
+    Width = 188
+    Height = 29
+    Align = alBottom
+    BevelOuter = bvNone
+    TabOrder = 1
+    OnResize = Panel1Resize
+    object Btn_OK: TButton
+      Left = 0
+      Top = 2
+      Width = 97
+      Height = 25
+      Caption = 'OK'
+      Default = True
+      TabOrder = 0
+      OnClick = Btn_OKClick
+    end
+    object Btn_Cancel: TButton
+      Left = 98
+      Top = 2
+      Width = 97
+      Height = 25
+      Cancel = True
+      Caption = 'cancel'
+      ModalResult = 2
+      TabOrder = 1
+    end
+  end
+end

@@ -41,7 +41,11 @@ unit dialogs_u;
 }
 interface
 
+{$IFDEF FPC}
+uses SysUtils, Classes, Dialogs, Forms;
+{$ELSE}
 uses Windows;
+{$ENDIF}
 
 const
   OFN_READONLY             = $00000001;
@@ -72,6 +76,7 @@ const
   OFN_FORCESHOWHIDDEN      = $10000000;
   OFN_EX_NOPLACESBAR       = $00000001;
 
+{$IFNDEF FPC}
 type
   POpenFilenameA = ^TOpenFilenameA;
   POpenFilename = POpenFilenameA;
@@ -99,12 +104,14 @@ type
   end;
   TOpenFilenameA = tagOFNA;
   TOpenFilename = TOpenFilenameA;
+{$ENDIF}
 
 function OpenSaveFileDialog(ParentHandle: THandle; const DefExt, Filter, InitialDir,
   Title: string; var FileName:string; IsOpenDialog: Boolean;optflags:integer): Boolean;
 function OpenFolder(Root: Integer; const Caption: string; var directory:string): boolean;
 
 implementation
+{$IFNDEF FPC}
 uses ShlObj, SysUtils;
 
 function GetOpenFileName(var OpenFile: TOpenFilename): Bool; stdcall; external 'comdlg32.dll'  name 'GetOpenFileNameA';
@@ -248,5 +255,71 @@ begin
   StrDispose(lpBuffer);
 end;
 
+
+{$ELSE}
+{ shortcut: FPC/LCL file dialogs use TOpenDialog/TSaveDialog/TSelectDirectoryDialog
+  instead of comdlg32/SHBrowseForFolder; multi-select result is joined with #13
+  to match the Windows decodefiles() format expected by callers. }
+
+function OpenSaveFileDialog(ParentHandle: THandle; const DefExt, Filter, InitialDir,
+  Title: string; var FileName: string; IsOpenDialog: Boolean; optflags: integer): Boolean;
+var
+  Dlg: TCommonDialog;
+  I: Integer;
+  Ext: string;
+begin
+  if IsOpenDialog then
+    Dlg := TOpenDialog.Create(nil)
+  else
+    Dlg := TSaveDialog.Create(nil);
+  try
+    TOpenDialog(Dlg).Filter := Filter;
+    if DefExt <> '' then
+    begin
+      Ext := DefExt;
+      if Ext[1] = '.' then
+        Delete(Ext, 1, 1);
+      TOpenDialog(Dlg).DefaultExt := Ext;
+    end;
+    if InitialDir <> '' then
+      TOpenDialog(Dlg).InitialDir := InitialDir;
+    if Title <> '' then
+      Dlg.Title := Title;
+    if FileName <> '' then
+      TOpenDialog(Dlg).FileName := FileName;
+    if (optflags and OFN_ALLOWMULTISELECT) <> 0 then
+      TOpenDialog(Dlg).Options := TOpenDialog(Dlg).Options + [ofAllowMultiSelect];
+    Result := Dlg.Execute;
+    if Result then
+    begin
+      if (optflags and OFN_ALLOWMULTISELECT) <> 0 then
+      begin
+        FileName := '';
+        for I := 0 to TOpenDialog(Dlg).Files.Count - 1 do
+          FileName := FileName + TOpenDialog(Dlg).Files[I] + #13;
+      end
+      else
+        FileName := TOpenDialog(Dlg).FileName;
+    end;
+  finally
+    Dlg.Free;
+  end;
+end;
+
+function OpenFolder(Root: Integer; const Caption: string; var directory: string): boolean;
+var
+  Dlg: TSelectDirectoryDialog;
+begin
+  Dlg := TSelectDirectoryDialog.Create(nil);
+  try
+    Dlg.Title := Caption;
+    Result := Dlg.Execute;
+    if Result then
+      directory := Dlg.FileName;
+  finally
+    Dlg.Free;
+  end;
+end;
+{$ENDIF}
 
 end.

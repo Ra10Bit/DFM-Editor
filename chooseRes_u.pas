@@ -47,7 +47,7 @@ function EnumDfmNameProc(hModule: THandle; lpszType, lpszName: PChar;
 
 implementation
 
-{$R *.DFM}
+{$IFDEF FPC}{$R *.lfm}{$ELSE}{$R *.DFM}{$ENDIF}
 uses functions_u,localize_u,classes_u,convert_u;
 
 function EnumDfmNameProc(hModule: THandle; lpszType, lpszName: PChar;

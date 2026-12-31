@@ -30,7 +30,7 @@ var ini:Tinifile;
 begin
   ini:=Tinifile.Create(conffile);
   Form_DFMPalette.loadSettings(Form_DFMPalette.imagelist1,Form_DFMPalette.pagecontrol1);
-  cfg.language:=ini.ReadString('main','language','de');
+  cfg.language:=ini.ReadString('main','language','');
   cfg.BinForm:=ini.ReadBool('main','BinForm',Form_DFMMain.TB_BinForm.down);
   cfg.ShowHidden:=ini.ReadBool('main','ShowHidden',false);
   cfg.EnableDisabled:=ini.ReadBool('main','EnableDisabled',false);
@@ -80,9 +80,13 @@ begin
       cfg.packages[i].filename:=s;
       if fileexists(s) then
       begin
+{$IFNDEF FPC}
         cfg.packages[i].handle:=loadpackage(s);
         if cfg.packages[i].handle=0 then
           showmessage(format(localizeString('Msg_ErrorLoadingPackage'),[s]));
+{$ELSE}
+        // shortcut: runtime package loading is not supported under Lazarus; packages are linked at build time
+{$ENDIF}
       end else
         Showmessage(format(localizeString('Msg_PackageNotFound'),[s]));
     end;
@@ -148,7 +152,6 @@ begin
   ini.free;
   cfg.FileHistory.Load;
   Form_DFMMain.UpdateToolbar;
-  setLanguage(cfg.Language);
 end;
 
 

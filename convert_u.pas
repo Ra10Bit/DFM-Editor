@@ -3,8 +3,12 @@ unit convert_u;
 {*
 Program: DFMEdit
 Unit: convert_u
-Copyright: (C) 2006-2007 Frank Wunderlich (frank-w@users.sf.net)
+Copyright: (C) 2006-2007 Frank Wunderlich (<REDACTED:pii>)
 functions for mapping convert-dll
+
+Under FPC/Lazarus the external conv_del.dll is not used: the FPC RTL
+provides ObjectTextToBinary / ObjectTextToResource / ObjectResourceToText /
+ObjectBinaryToText (Classes unit), which cover the same conversions.
 
 License: GPL ( http://gnu.org/licenses/gpl.html )
 *}
@@ -14,11 +18,16 @@ License: GPL ( http://gnu.org/licenses/gpl.html )
 interface
 
 uses
+{$IFDEF FPC}
+  SysUtils, Classes;
+{$ELSE}
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Dialogs,
   StdCtrls,classes_u;
+{$ENDIF}
 
 type
   TConvertType=(ct_oTxt2Bin,ct_oBin2Txt,ct_oTxt2Res,ct_oRes2Txt);
+{$IFNDEF FPC}
   TConvertFunction=function (ct:TConvertType;InData:Pointer;inLen:integer;var OutData:Pointer;var outLen:integer):boolean;stdcall;
   TInit=procedure;
 
@@ -28,10 +37,12 @@ const
 
 function initdll(dll:string):THandle;
 function finaldll(handle:THandle):boolean;
+{$ENDIF}
 function convertForm(ct:TConvertType;inStream,OutStream:TCustomMemoryStream):boolean;
 
 implementation
 
+{$IFNDEF FPC}
 uses localize_u;
 
 function initdll(dll:string):THandle;
@@ -63,19 +74,35 @@ begin
   freelibrary(handle);
   result:=true;
 end;
+{$ENDIF}
 
 function convertForm(ct:TConvertType;inStream,OutStream:TCustomMemoryStream):boolean;
+{$IFNDEF FPC}
 var hDll:Thandle;
     f:TConvertFunction;
     p:Pointer;
     mss:integer;
     fName:string;
+{$ENDIF}
 begin
   {$IFDEF DEBUGSYMBOLS}
+  {$IFNDEF FPC}
   outputDebugString(PCHAR('convert Form'));
+  {$ENDIF}
   {$ENDIF}
   result:=false;
   try
+{$IFDEF FPC}
+    // FPC RTL conversions; no external DLL needed.
+    case ct of
+      ct_oTxt2Bin: ObjectTextToBinary(InStream,OutStream);
+      ct_oBin2Txt: ObjectBinaryToText(InStream,OutStream,oteDFM);
+      ct_oTxt2Res: ObjectTextToResource(InStream,OutStream);
+      ct_oRes2Txt: ObjectResourceToText(InStream,OutStream);
+    end;
+    OutStream.Position:=0;
+    result:=true;
+{$ELSE}
     if cfg.UseDllForSaving or (ct in [ct_oBin2Txt,ct_oRes2Txt]) then
     begin
       fName:='ConvertForm';
@@ -100,8 +127,11 @@ begin
         ct_oTxt2Res: ObjectTextToResource(InStream,OutStream);
       end;
     end;
+{$ENDIF}
   except
+{$IFNDEF FPC}
     showmessage(localizeString('Msg_ConvertError'));
+{$ENDIF}
   end;
 end;
 

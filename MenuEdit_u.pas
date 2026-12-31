@@ -13,9 +13,15 @@ License: GPL ( http://gnu.org/licenses/gpl.html )
 
 interface
 
+{$IFDEF FPC}
+uses
+  SysUtils, Classes, Graphics, Controls, Forms, Dialogs, Messages,
+  StdCtrls, ExtCtrls, Grids, menus, LCLProc, LCLType;
+{$ELSE}
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs,
   StdCtrls, ExtCtrls, Grids,menus;
+{$ENDIF}
 
 const
   bgColor=clBtnFace;
@@ -78,7 +84,9 @@ type
     FOnAdd,FOnDelete:TAddDelEvent;
     FOnChange:TChangeEvent;
     procedure CMMouseLeave(var Message: TMessage); message CM_MOUSELEAVE;
+{$IFNDEF FPC}
     procedure WMNCCalcSize( var msg: TMessage ); message WM_NCCALCSIZE;
+{$ENDIF}
     procedure DragLine;
     function GetEntry(Index:integer):TMenuEntry;
     procedure setMenuType(Menutype:TMenuType);
@@ -195,7 +203,7 @@ begin
     sc:=GetPropertyValue('Shortcut');
     if (sc<>'') then
     begin
-      sc:=ShortCutToText(StrToInt(sc));
+      sc:=ShortCutToText(TShortCut(StrToInt(sc)));
       result:=result+FMenu.Canvas.TextWidth(sc)+20;
     end;
   end;
@@ -330,6 +338,7 @@ begin
   FOldPos:=-1;
 end;
 
+{$IFNDEF FPC}
 procedure TMenuEditor.WMNCCalcSize(var msg: TMessage);
 var
   style: Integer;
@@ -340,6 +349,7 @@ begin
     SetWindowLong( handle, GWL_STYLE, style and not WS_VSCROLL and not WS_HSCROLL );
   inherited;
 end;
+{$ENDIF}
 
 procedure TMenuEditor.DragLine;
 begin
@@ -428,12 +438,21 @@ begin
       sc:=Entries[index].GetPropertyValue('ShortCut');
       if sc<>'' then
       begin
-        sc:=ShortCutToText(StrToInt(sc));
+        sc:=ShortCutToText(TShortCut(StrToInt(sc)));
         rect.right:=rect.right-20;
+{$IFDEF FPC}
+        Canvas.TextOut(Rect.Right - Canvas.TextWidth(sc) - 2,
+          Rect.Top + (Rect.Height - Canvas.TextHeight(sc)) div 2, sc);
+{$ELSE}
         DrawText(Canvas.Handle, PChar(sc), Length(sc), Rect, DT_SINGLELINE or DT_VCENTER or DT_RIGHT);
+{$ENDIF}
       end;
     end;
+{$IFDEF FPC}
+    Canvas.TextOut(Rect.Left, Rect.Top + (Rect.Height - Canvas.TextHeight(cap)) div 2, cap);
+{$ELSE}
     DrawText(Canvas.Handle, PChar(cap), Length(cap), Rect, DT_SINGLELINE or DT_VCENTER);
+{$ENDIF}
   end;
 end;
 
@@ -544,7 +563,9 @@ end;
 procedure TMenuEditor.SetParent(Parent:TWinControl);
 begin
   inherited;
+{$IFNDEF FPC}
   Ctl3D:=false;   //must be set after parent is set
+{$ENDIF}
 end;
 
 procedure TMenuEditor.SetAddEvent(e:TAddDelEvent);

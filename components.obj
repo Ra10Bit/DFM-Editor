@@ -486,3 +486,61 @@
 
 [TVirtualStringTree]
   <replace>=TTreeview
+
+; SCADA (rsp/rusada) custom classes -> LCL stand-ins for preview
+[TEasyGraphics]
+  <replace>=TImage
+[TSCSLabel]
+  <replace>=TLabel
+[TSCSEdit]
+  <replace>=TEdit
+[TSCSRichEdit]
+  <replace>=TMemo
+[TSCSControlButton]
+  <replace>=TButton
+[TSCSComboBox]
+  <replace>=TComboBox
+[TSCSDateCombo]
+  <replace>=TComboBox
+[TSCSPanel]
+  <replace>=TPanel
+[TSCSCheckBox]
+  <replace>=TCheckBox
+[TSCSTimer]
+  <replace>=TTimer
+[TKeyboardMonitor]
+  <replace>=TPanel
+[TSCSTrackBar]
+  <replace>=TTrackBar
+[TSCSShape]
+  <replace>=TShape
+[TSCSShapeEx]
+  <replace>=TShape
+[TGraphicObject]
+  <replace>=TShape
+[TSCSLamp]
+  <replace>=TShape
+[TSCSLed]
+  <replace>=TShape
+[TSCSBar]
+  <replace>=TProgressBar
+[TSCSToggle]
+  <replace>=TCheckBox
+[TRuler]
+  <replace>=TPanel
+[TRealtimeTrend]
+  <replace>=TPanel
+[TGauge]
+  <replace>=TProgressBar
+[TSCSImage]
+  <replace>=TImage
+[TSCSImageList]
+  <replace>=TImageList
+[THistoryTrend]
+  <replace>=TPanel
+[THistoryTable]
+  <replace>=TStringGrid
+[TAlarmView]
+  <replace>=TListBox
+[TInfoBoard]
+  <replace>=TMemo

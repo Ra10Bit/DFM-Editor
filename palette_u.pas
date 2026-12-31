@@ -74,7 +74,7 @@ implementation
 
 uses functions_u,rttifunctions_u,classes_u,preview_u, main_u, addproperty_u, inspector_u,localize_u;
 
-{$R *.DFM}
+{$IFDEF FPC}{$R *.lfm}{$ELSE}{$R *.DFM}{$ENDIF}
 Procedure AddComp(aType:string);
 var aParent:TWinControl;
     aName:string;

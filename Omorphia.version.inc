@@ -732,9 +732,8 @@
     {$TYPEINFO ON}
     {$SMARTLINK ON}
 
-    {$UNDEF ALLOW_FPC}
-    {$IFDEF neo}    {$DEFINE ALLOW_FPC}{$ENDIF}
-    {$IFDEF benbe}  {$DEFINE ALLOW_FPC}{$ENDIF}
+    // DFM-Editor port: FPC/Lazarus is a supported target now.
+    {$DEFINE ALLOW_FPC}
 
     {$IFNDEF ALLOW_FPC}
 !!!STOP!!! !!!STOP!!! !!!STOP!!! !!!STOP!!! !!!STOP!!! !!!STOP!!! !!!STOP!!!

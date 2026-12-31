@@ -91,7 +91,7 @@ implementation
 
 uses main_u,rttifunctions_u, functions_u, inspector_u,palette_u;
 
-{$R *.DFM}
+{$IFDEF FPC}{$R *.lfm}{$ELSE}{$R *.DFM}{$ENDIF}
 
 procedure RegComponents(aParent: TWinControl; SizeCtrl: TSizeCtrl);
 var
@@ -154,7 +154,7 @@ end;
 
 procedure TForm_DFMPreview.FormMoved(var Msg: TWMMove);
 begin
-  if assigned(self) and visible and not loading then
+  if Assigned(Self) and Self.Visible and not Classes_u.loading then
   begin
     if not Form_DFMPalette.MI_IgnoreFormMove.Checked then
       ControlMoved(Self,Rect(left,top,left+width,top+height),false);
@@ -165,7 +165,7 @@ end;
 
 procedure TForm_DFMPreview.FormSized(var Msg: TWMSize);
 begin
-  if assigned(self) and visible and not loading then
+  if Assigned(Self) and Self.Visible and not Classes_u.loading then
   begin
     ControlMoved(Self,Rect(left,top,left+width,top+height),false);
     Realign;
@@ -385,9 +385,16 @@ end;
 //events
 procedure TForm_DFMPreview.FormActivate(Sender: TObject);
 begin
+{$IFDEF FPC}
+  if Assigned(Form_DFMInspector) then
+    Form_DFMInspector.HideInplaceEditor;
+  // z-order calls (BringToFront) can trip LCL's MoveFormToZFront debug trap
+  // under FPC when a form is not yet registered with Screen; skip them.
+{$ELSE}
   Form_DFMInspector.HideInplaceEditor;
   setWindowPos(form_DFMInspector.Handle,HWND_TOP,0,0,0,0,SWP_NoMove or SWP_NoSize or SWP_NoActivate);
   setWindowPos(form_DFMPalette.Handle,HWND_TOP,0,0,0,0,SWP_NoMove or SWP_NoSize or SWP_NoActivate);
+{$ENDIF}
 end;
 
 procedure TForm_DFMPreview.FormClose(Sender: TObject; var Action: TCloseAction);
@@ -486,9 +493,13 @@ begin
       createSizeControl;
       setCopyAction(caNone);
     end;
+{$IFNDEF FPC}
     form_DFMInspector.GetPropValues(editcontrol);
     form_DFMPalette.show;
     form_DFMInspector.show;
+{$ENDIF}
+    // under FPC the Inspector/Palette windows stay hidden: they are
+    // empty design-time helpers and preview is view-only there.
   end;
   SetFormPositions;
 end;
@@ -610,17 +621,17 @@ begin
     begin
       if toindex<(sender as TMenuEditor).count then
       begin
-        tn.MoveTo(tn.parent.Item[toindex+(tn.parent.Count-(sender as TMenuEditor).count)],naInsert)
+        tn.MoveTo(ChildNodeAt(tn.parent, toindex+(tn.parent.Count-(sender as TMenuEditor).count)),naInsert)
       end else
-        tn.MoveTo(tn.parent.Item[toindex],naAdd);
+        tn.MoveTo(ChildNodeAt(tn.parent, toindex),naAdd);
     end else
-      tn.MoveTo(tn.parent.Item[toindex+(tn.parent.Count-(sender as TMenuEditor).count)],naInsert);
+      tn.MoveTo(ChildNodeAt(tn.parent, toindex+(tn.parent.Count-(sender as TMenuEditor).count)),naInsert);
   end else
   begin
     if toindex<(sender as TMenuEditor).count then
-      tn.MoveTo(tn2.Item[toindex+tn2.count-(sender as TMenuEditor).count],naInsert)
+      tn.MoveTo(ChildNodeAt(tn2, toindex+tn2.count-(sender as TMenuEditor).count),naInsert)
     else
-      tn.MoveTo(tn2.Item[toindex],naAdd);
+      tn.MoveTo(ChildNodeAt(tn2, toindex),naAdd);
   end;
   filechanged:=true;
 end;
@@ -751,5 +762,8 @@ begin
     CV.LineTo(p.x+ClientWidth,p.y+iy*sz);
   end;
 end;
+
+initialization
+  RegisterClass(TForm_DFMPreview);
 
 end.

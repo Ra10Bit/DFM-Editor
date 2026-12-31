@@ -1,0 +1,734 @@
+object Form_DFMAdd: TForm_DFMAdd
+  Tag = 2
+  Left = 608
+  Top = 187
+  Width = 325
+  Height = 396
+  HorzScrollBar.Visible = False
+  VertScrollBar.Visible = False
+  BorderIcons = [biSystemMenu, biMinimize]
+  Caption = 'new property'
+  Color = clBtnFace
+  Font.Charset = DEFAULT_CHARSET
+  Font.Color = clWindowText
+  Font.Height = -11
+  Font.Name = 'MS Sans Serif'
+  Font.Style = []
+  OldCreateOrder = True
+  OnClose = FormClose
+  OnResize = FormResize
+  OnShow = FormShow
+  PixelsPerInch = 96
+  TextHeight = 13
+  object Pnl_Top: TPanel
+    Left = 0
+    Top = 0
+    Width = 309
+    Height = 21
+    Align = alTop
+    BevelOuter = bvNone
+    TabOrder = 1
+    object Static_oName: TStaticText
+      Left = 0
+      Top = 4
+      Width = 153
+      Height = 17
+      AutoSize = False
+      BorderStyle = sbsSunken
+      TabOrder = 0
+    end
+    object Static_oType: TStaticText
+      Left = 156
+      Top = 4
+      Width = 153
+      Height = 17
+      AutoSize = False
+      BorderStyle = sbsSunken
+      TabOrder = 1
+    end
+  end
+  object Pnl_Bottom: TPanel
+    Left = 0
+    Top = 335
+    Width = 309
+    Height = 22
+    Align = alBottom
+    BevelOuter = bvNone
+    TabOrder = 0
+    object Btn_OK: TButton
+      Left = 0
+      Top = 1
+      Width = 153
+      Height = 21
+      Caption = 'OK'
+      Default = True
+      TabOrder = 0
+      OnClick = Btn_OKClick
+    end
+    object Btn_Cancel: TButton
+      Left = 156
+      Top = 1
+      Width = 153
+      Height = 21
+      Cancel = True
+      Caption = 'cancel'
+      ModalResult = 2
+      TabOrder = 1
+      OnClick = Btn_CancelClick
+    end
+  end
+  object Pnl_CB: TPanel
+    Left = 0
+    Top = 21
+    Width = 309
+    Height = 76
+    Align = alTop
+    BevelOuter = bvNone
+    TabOrder = 2
+    object Lbl_Name: TLabel
+      Left = 4
+      Top = 8
+      Width = 31
+      Height = 13
+      Caption = 'name:'
+    end
+    object Pnl_Special: TPanel
+      Left = 0
+      Top = 52
+      Width = 309
+      Height = 21
+      BevelOuter = bvNone
+      TabOrder = 2
+      object Lbl_DataType: TLabel
+        Left = 4
+        Top = 4
+        Width = 46
+        Height = 13
+        Caption = 'data-type:'
+      end
+      object CB_SpecialType: TComboBox
+        Left = 92
+        Top = 0
+        Width = 217
+        Height = 21
+        Style = csDropDownList
+        ItemHeight = 13
+        TabOrder = 0
+        OnChange = CB_SpecialTypeChange
+        Items.Strings = (
+          ''
+          'Binary data'
+          'TStrings'
+          'TCollection'
+          'Integerlist'
+        )
+      end
+    end
+    object CB_SubClass: TComboBox
+      Left = 92
+      Top = 28
+      Width = 217
+      Height = 21
+      ItemHeight = 13
+      TabOrder = 1
+      Visible = False
+      OnChange = CB_NameChange
+      OnKeyDown = CB_NameKeyDown
+      OnKeyPress = CB_NameKeyPress
+    end
+    object CB_Name: TComboBox
+      Left = 92
+      Top = 4
+      Width = 217
+      Height = 21
+      ItemHeight = 13
+      TabOrder = 0
+      OnChange = CB_NameChange
+      OnExit = CB_NameExit
+      OnKeyDown = CB_NameKeyDown
+      OnKeyPress = CB_NameKeyPress
+    end
+    object Pnl_Count: TPanel
+      Left = 92
+      Top = 28
+      Width = 217
+      Height = 48
+      BevelOuter = bvNone
+      TabOrder = 3
+      object Lbl_Count: TLabel
+        Left = 0
+        Top = 4
+        Width = 35
+        Height = 13
+        Caption = 'count:'
+      end
+      object Chk_ModifyCaption: TCheckBox
+        Left = 0
+        Top = 28
+        Width = 217
+        Height = 17
+        Caption = 'change/modify caption'
+        TabOrder = 0
+      end
+      object Spin_Count: TEdit
+        Left = 44
+        Top = 0
+        Width = 45
+        Height = 21
+        ReadOnly = True
+        TabOrder = 1
+        Text = '1'
+      end
+      object UD_Count: TUpDown
+        Left = 89
+        Top = 0
+        Width = 15
+        Height = 21
+        Associate = Spin_Count
+        Min = 1
+        Position = 1
+        TabOrder = 2
+      end
+      object Chk_Overlap: TCheckBox
+        Left = 108
+        Top = 2
+        Width = 109
+        Height = 17
+        Caption = 'overlapping'
+        TabOrder = 3
+      end
+    end
+  end
+  object Pnl_Left: TPanel
+    Left = 0
+    Top = 97
+    Width = 92
+    Height = 238
+    Align = alLeft
+    BevelOuter = bvNone
+    TabOrder = 3
+    object Lbl_Value: TLabel
+      Left = 4
+      Top = 7
+      Width = 26
+      Height = 13
+      Caption = 'value:'
+    end
+    object Lbl_ObjectType: TLabel
+      Left = 4
+      Top = 7
+      Width = 21
+      Height = 13
+      Caption = 'objecttype:'
+      Visible = False
+    end
+  end
+  object Pnl_Client: TPanel
+    Left = 92
+    Top = 97
+    Width = 217
+    Height = 238
+    Align = alClient
+    BevelOuter = bvNone
+    TabOrder = 4
+    object Pnl_Value: TPanel
+      Left = 0
+      Top = 0
+      Width = 217
+      Height = 21
+      Align = alTop
+      BevelOuter = bvNone
+      TabOrder = 0
+      object SB_Multiline: TSpeedButton
+        Left = 199
+        Top = 2
+        Width = 16
+        Height = 17
+        Hint = 'multiline'
+        AllowAllUp = True
+        GroupIndex = 1
+        Glyph.Data = {
+          6A000000424D6A000000000000003E00000028000000090000000B0000000100
+          0100000000002C0000000000000000000000020000000200000000000000FFFF
+          FF00FF800000000000007F000000410000007F000000410000007F0000004100
+          00007F00000000000000FF800000
+        }
+        ParentShowHint = False
+        ShowHint = True
+        Visible = False
+        OnClick = SB_MultilineClick
+      end
+      object SB_ColorChooser: TSpeedButton
+        Left = 199
+        Top = 2
+        Width = 16
+        Height = 17
+        AllowAllUp = True
+        Glyph.Data = {
+          CE000000424DCE000000000000007600000028000000090000000B0000000100
+          0400000000005800000000000000000000001000000010000000000000000000
+          8000008000000080800080000000800080008080000080808000C0C0C0000000
+          FF0000FF000000FFFF00FF000000FF00FF00FFFF0000FFFFFF00FFFFFFFFF000
+          000000000000000000000BBBF444000000000BBBF444000000000BBBF4440000
+          00000FFFFFFF000000000999F222000000000999F222000000000999F2220000
+          00000000000000000000FFFFFFFFF0000000
+        }
+        ParentShowHint = False
+        ShowHint = True
+        Visible = False
+        OnClick = SB_ColorChooserClick
+      end
+      object CB_Value: TComboBox
+        Left = 0
+        Top = 0
+        Width = 193
+        Height = 21
+        ItemHeight = 13
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 0
+        OnChange = CB_ValueChange
+        OnExit = CB_ValueExit
+        OnKeyDown = CB_NameKeyDown
+        OnKeyPress = CB_NameKeyPress
+      end
+      object UD_Value: TUpDown
+        Left = 199
+        Top = 2
+        Width = 17
+        Height = 17
+        Min = -2000
+        Max = 2000
+        TabOrder = 1
+        Thousands = False
+        Visible = False
+        OnChanging = UDChanging
+      end
+    end
+    object PrevPanel: TPanel
+      Left = 0
+      Top = 21
+      Width = 217
+      Height = 217
+      Align = alClient
+      BevelOuter = bvNone
+      TabOrder = 1
+      Visible = False
+      object Image1: TImage
+        Left = 5
+        Top = 5
+        Width = 32
+        Height = 32
+        Transparent = True
+      end
+    end
+    object Memo_Special: TMemo
+      Left = 0
+      Top = 21
+      Width = 217
+      Height = 217
+      Align = alClient
+      TabOrder = 2
+      Visible = False
+      WordWrap = False
+      OnChange = Memo_SpecialChange
+    end
+    object CheckListBox1: TCheckListBox
+      Left = 0
+      Top = 21
+      Width = 217
+      Height = 217
+      OnClickCheck = CheckListBox1ClickCheck
+      Align = alClient
+      ItemHeight = 13
+      TabOrder = 3
+      Visible = False
+    end
+    object PageControl1: TPageControl
+      Left = 0
+      Top = 21
+      Width = 217
+      Height = 217
+      ActivePage = Tab_ImagePreview
+      Align = alClient
+      TabOrder = 4
+      Visible = False
+      object Tab_DFMData: TTabSheet
+        Caption = 'DFM-data'
+        object Memo_DFMData: TMemo
+          Left = 0
+          Top = 0
+          Width = 209
+          Height = 201
+          Align = alClient
+          TabOrder = 0
+          WordWrap = False
+        end
+      end
+      object Tab_ImagePreview: TTabSheet
+        Caption = 'image-preview'
+        object ScrollBox1: TScrollBox
+          Left = 0
+          Top = 0
+          Width = 209
+          Height = 112
+          HorzScrollBar.Tracking = True
+          VertScrollBar.Tracking = True
+          Align = alClient
+          TabOrder = 0
+          object Image2: TImage
+            Left = 0
+            Top = 0
+            Width = 20
+            Height = 20
+            AutoSize = True
+            OnMouseDown = Image2MouseDown
+          end
+        end
+        object PageControl2: TPageControl
+          Left = 0
+          Top = 112
+          Width = 209
+          Height = 77
+          ActivePage = Tab_SingleImage
+          Align = alBottom
+          TabOrder = 1
+          object Tab_SingleImage: TTabSheet
+            Caption = 'single image'
+            object SB_OpenImage: TSpeedButton
+              Left = 4
+              Top = 4
+              Width = 21
+              Height = 21
+              Hint = 'open imagefile'
+              Glyph.Data = {
+                76010000424D7601000000000000760000002800000020000000100000000100
+                0400000000000001000000000000000000001000000010000000000000000000
+                800000800000008080008000000080008000808000007F7F7F00BFBFBF000000
+                FF0000FF000000FFFF00FF000000FF00FF00FFFF0000FFFFFF00555555555555
+                5555555555555555555555555555555555555555555555555555555555555555
+                555555555555555555555555555555555555555FFFFFFFFFF555550000000000
+                55555577777777775F55500B8B8B8B8B05555775F555555575F550F0B8B8B8B8
+                B05557F75F555555575F50BF0B8B8B8B8B0557F575FFFFFFFF7F50FBF0000000
+                000557F557777777777550BFBFBFBFB0555557F555555557F55550FBFBFBFBF0
+                555557F555555FF7555550BFBFBF00055555575F555577755555550BFBF05555
+                55555575FFF75555555555700007555555555557777555555555555555555555
+                5555555555555555555555555555555555555555555555555555
+              }
+              NumGlyphs = 2
+              ParentShowHint = False
+              ShowHint = True
+              OnClick = SB_OpenImageClick
+            end
+            object SB_AssignImage: TSpeedButton
+              Left = 180
+              Top = 28
+              Width = 21
+              Height = 21
+              Hint = 'assign image to property'
+              Glyph.Data = {
+                76010000424D7601000000000000760000002800000020000000100000000100
+                0400000000000001000000000000000000001000000010000000000000000000
+                800000800000008080008000000080008000808000007F7F7F00BFBFBF000000
+                FF0000FF000000FFFF00FF000000FF00FF00FFFF0000FFFFFF00555555555555
+                555555555555555555555555555555555555555555FF55555555555559055555
+                55555555577FF5555555555599905555555555557777F5555555555599905555
+                555555557777FF5555555559999905555555555777777F555555559999990555
+                5555557777777FF5555557990599905555555777757777F55555790555599055
+                55557775555777FF5555555555599905555555555557777F5555555555559905
+                555555555555777FF5555555555559905555555555555777FF55555555555579
+                05555555555555777FF5555555555557905555555555555777FF555555555555
+                5990555555555555577755555555555555555555555555555555
+              }
+              NumGlyphs = 2
+              ParentShowHint = False
+              ShowHint = True
+              OnClick = SB_AssignImageClick
+            end
+            object SB_SaveImage: TSpeedButton
+              Left = 28
+              Top = 4
+              Width = 21
+              Height = 21
+              Hint = 'save image to file'
+              Glyph.Data = {
+                76010000424D7601000000000000760000002800000020000000100000000100
+                0400000000000001000000000000000000001000000010000000000000000000
+                800000800000008080008000000080008000808000007F7F7F00BFBFBF000000
+                FF0000FF000000FFFF00FF000000FF00FF00FFFF0000FFFFFF00333333333333
+                333333FFFFFFFFFFFFF33000077777770033377777777777773F000007888888
+                00037F3337F3FF37F37F00000780088800037F3337F77F37F37F000007800888
+                00037F3337F77FF7F37F00000788888800037F3337777777337F000000000000
+                00037F3FFFFFFFFFFF7F00000000000000037F77777777777F7F000FFFFFFFFF
+                00037F7F333333337F7F000FFFFFFFFF00037F7F333333337F7F000FFFFFFFFF
+                00037F7F333333337F7F000FFFFFFFFF00037F7F333333337F7F000FFFFFFFFF
+                00037F7F333333337F7F000FFFFFFFFF07037F7F33333333777F000FFFFFFFFF
+                0003737FFFFFFFFF7F7330099999999900333777777777777733
+              }
+              NumGlyphs = 2
+              ParentShowHint = False
+              ShowHint = True
+              OnClick = SB_SaveImageClick
+            end
+            object Chk_PictureHeader: TCheckBox
+              Left = 52
+              Top = 8
+              Width = 101
+              Height = 17
+              Caption = 'TPicture-Header'
+              Enabled = False
+              TabOrder = 0
+            end
+          end
+          object Tab_ImageList: TTabSheet
+            Caption = 'imagelist'
+            object SB_AddImage: TSpeedButton
+              Left = 4
+              Top = 4
+              Width = 21
+              Height = 21
+              Hint = 'add image'
+              Glyph.Data = {
+                E6000000424DE60000000000000076000000280000000E0000000E0000000100
+                0400000000007000000000000000000000001000000010000000000000000000
+                BF0000BF000000BFBF00BF000000BF00BF00BFBF0000C0C0C000808080000000
+                FF0000FF000000FFFF00FF000000FF00FF00FFFF0000FFFFFF00333333333333
+                3300333333333333330033333333333333003333300033333300333330F03333
+                3300333330F033333300330000F000033300330FFFFFFF033300330000F00003
+                3300333330F033333300333330F0333333003333300033333300333333333333
+                33003333333333333300
+              }
+              ParentShowHint = False
+              ShowHint = True
+              OnClick = SB_AddImageClick
+            end
+            object SB_AssignImageList: TSpeedButton
+              Left = 176
+              Top = 28
+              Width = 21
+              Height = 21
+              Hint = 'assign imagelist to property'
+              Glyph.Data = {
+                76010000424D7601000000000000760000002800000020000000100000000100
+                0400000000000001000000000000000000001000000010000000000000000000
+                800000800000008080008000000080008000808000007F7F7F00BFBFBF000000
+                FF0000FF000000FFFF00FF000000FF00FF00FFFF0000FFFFFF00555555555555
+                555555555555555555555555555555555555555555FF55555555555559055555
+                55555555577FF5555555555599905555555555557777F5555555555599905555
+                555555557777FF5555555559999905555555555777777F555555559999990555
+                5555557777777FF5555557990599905555555777757777F55555790555599055
+                55557775555777FF5555555555599905555555555557777F5555555555559905
+                555555555555777FF5555555555559905555555555555777FF55555555555579
+                05555555555555777FF5555555555557905555555555555777FF555555555555
+                5990555555555555577755555555555555555555555555555555
+              }
+              NumGlyphs = 2
+              ParentShowHint = False
+              ShowHint = True
+              OnClick = SB_AssignImageListClick
+            end
+            object SB_DelImage: TSpeedButton
+              Left = 84
+              Top = 4
+              Width = 21
+              Height = 21
+              Hint = 'delete image on index'
+              Glyph.Data = {
+                76010000424D7601000000000000760000002800000020000000100000000100
+                0400000000000001000000000000000000001000000010000000000000000000
+                800000800000008080008000000080008000808000007F7F7F00BFBFBF000000
+                FF0000FF000000FFFF00FF000000FF00FF00FFFF0000FFFFFF00555555555555
+                55555FFFFFFF5F55FFF5777777757559995777777775755777F7555555555550
+                305555555555FF57F7F555555550055BB0555555555775F777F55555550FB000
+                005555555575577777F5555550FB0BF0F05555555755755757F555550FBFBF0F
+                B05555557F55557557F555550BFBF0FB005555557F55575577F555500FBFBFB0
+                B05555577F555557F7F5550E0BFBFB00B055557575F55577F7F550EEE0BFB0B0
+                B05557FF575F5757F7F5000EEE0BFBF0B055777FF575FFF7F7F50000EEE00000
+                B0557777FF577777F7F500000E055550805577777F7555575755500000555555
+                05555777775555557F5555000555555505555577755555557555
+              }
+              NumGlyphs = 2
+              ParentShowHint = False
+              ShowHint = True
+              OnClick = SB_DelImageClick
+            end
+            object Label1: TLabel
+              Left = 52
+              Top = 32
+              Width = 12
+              Height = 13
+              Caption = '=>'
+            end
+            object SB_MoveImage: TSpeedButton
+              Left = 112
+              Top = 28
+              Width = 21
+              Height = 21
+              Hint = 'move image'
+              Glyph.Data = {
+                76010000424D7601000000000000760000002800000020000000100000000100
+                0400000000000001000000000000000000001000000010000000000000000000
+                800000800000008080008000000080008000808000007F7F7F00BFBFBF000000
+                FF0000FF000000FFFF00FF000000FF00FF00FFFF0000FFFFFF003FFFFFFFFFFF
+                FFFF33333333333FFFFF3FFFFFFFFF00000F333333333377777F33FFFFFFFF09
+                990F33333333337F337F333FFFFFFF09990F33333333337F337F3333FFFFFF09
+                990F33333333337FFF7F33333FFFFF00000F3333333333777773333333FFFFFF
+                FFFF3333333333333F333333333FFFFF0FFF3333333333337FF333333333FFF0
+                00FF33333333333777FF333333333F00000F33FFFFF33777777F300000333000
+                0000377777F33777777730EEE033333000FF37F337F3333777F330EEE0333330
+                00FF37F337F3333777F330EEE033333000FF37FFF7F333F77733300000333000
+                03FF3777773337777333333333333333333F3333333333333333
+              }
+              NumGlyphs = 2
+              ParentShowHint = False
+              ShowHint = True
+              OnClick = SB_MoveImageClick
+            end
+            object SB_ClearImagelist: TSpeedButton
+              Left = 112
+              Top = 4
+              Width = 21
+              Height = 21
+              Hint = 'clear imagelist'
+              Glyph.Data = {
+                76010000424D7601000000000000760000002800000020000000100000000100
+                0400000000000001000000000000000000001000000010000000000000000000
+                800000800000008080008000000080008000808000007F7F7F00BFBFBF000000
+                FF0000FF000000FFFF00FF000000FF00FF00FFFF0000FFFFFF00333333333333
+                333333333333333333333333333333333333333FFF33FF333FFF339993370733
+                999333777FF37FF377733339993000399933333777F777F77733333399970799
+                93333333777F7377733333333999399933333333377737773333333333990993
+                3333333333737F73333333333331013333333333333777FF3333333333910193
+                333333333337773FF3333333399000993333333337377737FF33333399900099
+                93333333773777377FF333399930003999333337773777F777FF339993370733
+                9993337773337333777333333333333333333333333333333333333333333333
+                3333333333333333333333333333333333333333333333333333
+              }
+              Margin = 0
+              NumGlyphs = 2
+              ParentShowHint = False
+              ShowHint = True
+              OnClick = SB_ClearImagelistClick
+            end
+            object SB_SwapImages: TSpeedButton
+              Left = 136
+              Top = 28
+              Width = 21
+              Height = 21
+              Hint = 'swap images'
+              Glyph.Data = {
+                F6000000424DF600000000000000760000002800000010000000100000000100
+                0400000000008000000000000000000000001000000010000000000000000000
+                8000008000000080800080000000800080008080000080808000C0C0C0000000
+                FF0000FF000000FFFF00FF000000FF00FF00FFFF0000FFFFFF00FFFFFFFFFFFF
+                FFFFF0000000FFF0FFFFF0222220FF00FFFFF0222220F00000FFF0222220FF00
+                FF0FF0000000FFF0FF0FFFFFFFFFFFFFFF0FFFFFFFFFFFFFFF0FF0FFFFFFFFFF
+                FFFFF0FFFFFFFFFFFFFFF0FF0FFF0000000FF0FF00FF0999990FFF00000F0999
+                990FFFFF00FF0999990FFFFF0FFF0000000FFFFFFFFFFFFFFFFF
+              }
+              ParentShowHint = False
+              ShowHint = True
+              OnClick = SB_SwapImagesClick
+            end
+            object SB_SaveImage2: TSpeedButton
+              Left = 136
+              Top = 4
+              Width = 21
+              Height = 21
+              Hint = 'Write image to file'
+              Glyph.Data = {
+                76010000424D7601000000000000760000002800000020000000100000000100
+                0400000000000001000000000000000000001000000010000000000000000000
+                800000800000008080008000000080008000808000007F7F7F00BFBFBF000000
+                FF0000FF000000FFFF00FF000000FF00FF00FFFF0000FFFFFF00333333333333
+                333333FFFFFFFFFFFFF33000077777770033377777777777773F000007888888
+                00037F3337F3FF37F37F00000780088800037F3337F77F37F37F000007800888
+                00037F3337F77FF7F37F00000788888800037F3337777777337F000000000000
+                00037F3FFFFFFFFFFF7F00000000000000037F77777777777F7F000FFFFFFFFF
+                00037F7F333333337F7F000FFFFFFFFF00037F7F333333337F7F000FFFFFFFFF
+                00037F7F333333337F7F000FFFFFFFFF00037F7F333333337F7F000FFFFFFFFF
+                00037F7F333333337F7F000FFFFFFFFF07037F7F33333333777F000FFFFFFFFF
+                0003737FFFFFFFFF7F7330099999999900333777777777777733
+              }
+              NumGlyphs = 2
+              ParentShowHint = False
+              ShowHint = True
+              OnClick = SB_SaveImageClick
+            end
+            object Spin_delete: TEdit
+              Left = 28
+              Top = 4
+              Width = 33
+              Height = 21
+              ReadOnly = True
+              TabOrder = 0
+              Text = '0'
+            end
+            object UD_Delete: TUpDown
+              Left = 61
+              Top = 4
+              Width = 15
+              Height = 21
+              Associate = Spin_delete
+              TabOrder = 1
+              OnChanging = UDChanging
+            end
+            object UD_MoveFrom: TUpDown
+              Left = 33
+              Top = 28
+              Width = 15
+              Height = 21
+              Associate = Spin_MoveFrom
+              TabOrder = 2
+              OnChanging = UDChanging
+            end
+            object Spin_MoveFrom: TEdit
+              Left = 4
+              Top = 28
+              Width = 29
+              Height = 21
+              ReadOnly = True
+              TabOrder = 3
+              Text = '0'
+            end
+            object Spin_MoveTo: TEdit
+              Left = 64
+              Top = 28
+              Width = 29
+              Height = 21
+              ReadOnly = True
+              TabOrder = 4
+              Text = '0'
+            end
+            object UD_MoveTo: TUpDown
+              Left = 93
+              Top = 28
+              Width = 15
+              Height = 21
+              Associate = Spin_MoveTo
+              TabOrder = 5
+              OnChanging = UDChanging
+            end
+          end
+        end
+      end
+    end
+  end
+  object OpenPictureDialog1: TOpenPictureDialog
+    Filter = 'Bitmaps (*.bmp)|*.bmp'
+    Left = 32
+    Top = 292
+  end
+  object SaveDialog1: TSaveDialog
+    Left = 28
+    Top = 244
+  end
+  object ImageList1: TImageList
+    Left = 32
+    Top = 188
+  end
+  object ColorDialog1: TColorDialog
+    Left = 32
+    Top = 133
+  end
+end

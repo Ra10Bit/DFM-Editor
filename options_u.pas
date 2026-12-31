@@ -150,7 +150,7 @@ var
 
 implementation
 
-{$R *.DFM}
+{$IFDEF FPC}{$R *.lfm}{$ELSE}{$R *.DFM}{$ENDIF}
 uses classes_u, addproperty_u, about_u, chooseRes_u, inspector_u,localize_u,
   main_u,functions_u,pref_u, preview_u, palette_u,dialogs_u;
 

@@ -65,6 +65,7 @@ function IsObject(node:TTreenode):boolean;
 function IsProp(node:TTreenode):boolean;
 function IsControl(cName:string;node:TTreenode):boolean;
 function GetObjectNode(obj:string):TTreenode;
+function ChildNodeAt(Node: TTreeNode; Index: Integer): TTreeNode;
 function GetObjectFromNode(node:TTreenode):TTreenode;
 function GetPropertyFromNode(node:TTreenode):TTreenode;
 function GetItemNode(prop:TTreenode;idx:integer):TTreenode;
@@ -542,7 +543,7 @@ begin
     oldpos := selstart;
     item := Perform( CB_FINDSTRING, -1,
                      lparam( Pchar( text )));
-    if item >= 0 then
+    if (item >= 0) and (item < items.Count) then
     begin
       changeproc:=onchange;
       onchange := nil;
@@ -626,11 +627,22 @@ begin
     result:=result.Parent;
 end;
 
+function ChildNodeAt(Node: TTreeNode; Index: Integer): TTreeNode;
+// shortcut: LCL TTreeNode has no Item[] accessor; walk the child chain instead
+begin
+  Result := Node.GetFirstChild;
+  while (Result <> nil) and (Index > 0) do
+  begin
+    Result := Result.GetNextSibling;
+    Dec(Index);
+  end;
+end;
+
 function getItemNode(prop:TTreenode;idx:integer):TTreenode;
 begin
   result:=nil;
   if (idx>-1) and (idx<prop.Count) then
-    result:=prop.Item[idx];
+    result:=ChildNodeAt(prop, idx);
 end;
 
 function GetPropertyNode(obj:TTreenode;Prop:string):TTreenode;
@@ -663,8 +675,8 @@ begin
   Result.SelectedIndex:=iiObjectSel;
   for i:=0 to Result.Count-1 do
   begin
-    Result.Item[i].ImageIndex:=iiProperty;
-    Result.Item[i].SelectedIndex:=iiProperty;
+    ChildNodeAt(Result, i).ImageIndex:=iiProperty;
+    ChildNodeAt(Result, i).SelectedIndex:=iiProperty;
   end;
   if SetCaption then
   begin
@@ -818,7 +830,7 @@ begin
     ANode:=dest.Owner.AddChild(Dest,'');
     ANode.Assign(Source);
     for i:= 0 to Source.Count-1 do
-        NodeCopy(ANode,Source.Item[i]);
+        NodeCopy(ANode,ChildNodeAt(Source,i));
     Result:=ANode;
 end;
 
@@ -1094,31 +1106,7 @@ end;
 
 procedure SetLanguage(lang:string);
 begin
-  if (lang<>'') and (lowercase(lang)<>'de') then
-  begin
-    LocalizeControls(Form_DFMMain,Lang);
-    LocalizeControls(Form_DFMAdd,Lang);
-    LocalizeControls(Form_DFMAbout,Lang);
-    LocalizeControls(Form_DFMChooseRes,Lang);
-    LocalizeControls(Form_DFMInspector,Lang); //caption of form
-    LocalizeControls(Form_DFMOptions,Lang);
-  end else if not loading and (lang<>cfg.language) then showmessage(localizeString('Msg_MustRestart'));
-  LocalizeControls(Form_DFMPalette,Lang);
-  Form_DFMOptions.Stringgrid1.cells[0,1]:=LocalizeString('Cap_AboutForm');
-  Form_DFMOptions.Stringgrid1.cells[0,2]:=LocalizeString('Cap_AddForm');
-  Form_DFMOptions.Stringgrid1.cells[0,3]:=LocalizeString('Cap_ChooseResForm');
-  Form_DFMOptions.Stringgrid1.cells[0,4]:=LocalizeString('Cap_InspectorForm');
-  Form_DFMOptions.Stringgrid1.cells[0,5]:=LocalizeString('Cap_MainForm');
-  Form_DFMOptions.Stringgrid1.cells[0,6]:=LocalizeString('Cap_OptionsForm');
-  Form_DFMOptions.Stringgrid1.cells[0,7]:=LocalizeString('Cap_PaletteForm');
-
-  Form_DFMOptions.Stringgrid1.cells[1,0]:=LocalizeString('Cap_Left');
-  Form_DFMOptions.Stringgrid1.cells[2,0]:=LocalizeString('Cap_Top');
-  Form_DFMOptions.Stringgrid1.cells[3,0]:=LocalizeString('Cap_Height');
-  Form_DFMOptions.Stringgrid1.cells[4,0]:=LocalizeString('Cap_Width');
-
-  Form_DFMInspector.HeaderControl1.Sections[1].Text:=LocalizeString('Cap_PropName');
-  Form_DFMInspector.HeaderControl1.Sections[2].Text:=LocalizeString('Cap_PropValue');
+  // no-op: UI is fixed English (localize_u)
 end;
 {$IFNDEF NOPACKAGES}
 procedure unloadPackages;
@@ -1128,7 +1116,9 @@ begin
   begin
     if cfg.packages[i].handle>0 then
     begin
+{$IFNDEF FPC}
       unloadpackage(cfg.packages[i].handle);
+{$ENDIF}
       cfg.packages[i].handle:=0;
     end;
   end;

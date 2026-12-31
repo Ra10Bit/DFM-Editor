@@ -1,6 +1,6 @@
 unit SizeControl;
 
-(* ---------------------------------------------------------------------------*}
+{
 Component Name:  TSizeCtrl
 Module:          SizeControl
 Description:     Enables both moving and resizing of controls at runtime.
@@ -9,9 +9,7 @@ Date:            2-SEP-2006
 Compiler:        Delphi 3, Delphi 7
 Author:          Angus Johnson,   angusj-AT-myrealbox-DOT-com
 Copyright:       © 1997-2006 Angus Johnson
-(* ---------------------------------------------------------------------------*}
-
-(* ---------------------------------------------------------------------------*}
+ ---------------------------------------------------------------------------*
 BASIC USAGE:
 1. Add a TSizeCtrl component (SizeCtrl1) to your form.
 2. Set SizeCtrl1 properties (button colors etc) as desired.
@@ -24,15 +22,15 @@ BASIC USAGE:
      * Resize targets by click & dragging a target's resize buttons
          or by holding the Shift key down while use the arrow keys.
      * Move controls by click & dragging a target or by using the arrow keys.
-{* ---------------------------------------------------------------------------*)
-
-(* ---------------------------------------------------------------------------*}
+* ---------------------------------------------------------------------------
 MISCELLANEOUS NOTES:
   Capturing the WM_SETCURSOR messages of Listview headers requires hooking
   the header's message handler too. I don't think this minor improvement in
   cursor management justifies the considerable extra programming effort.
-{* ---------------------------------------------------------------------------*)
+* ---------------------------------------------------------------------------
+}
 
+{$IFNDEF FPC}
 interface
 
 {$R SIZECONTROL}
@@ -1434,3 +1432,141 @@ end;
 
 end.
 
+{$ELSE}
+{ shortcut: LCL stub of TSizeCtrl — same API surface, but no drag/resize
+  handles (the original is Windows GDI/message-hook based). Preview
+  editing still works via the tree; interactive resize/move in the
+  preview is disabled under Lazarus. Upgrade: port the handle drawing
+  to LCL Canvas/TPaintBox. }
+interface
+
+uses
+  Classes, Controls, Forms, Graphics, Menus;
+
+type
+  TSCState = (scsReady, scsMoving, scsSizing);
+
+  TStartEndEvent = procedure(Sender: TObject; State: TSCState) of object;
+  TDuringEvent = procedure(Sender: TObject; dx, dy: integer; State: TSCState) of object;
+  TMouseDownEvent = procedure(Sender: TObject; Target: TControl;
+    TargetPt: TPoint; var handled: boolean) of object;
+  TSetCursorEvent = procedure(Sender: TObject; Target: TControl;
+    TargetPt: TPoint; var handled: boolean) of object;
+  TContextPopupEvent = procedure(Sender: TObject; MousePos: TPoint;
+    var Handled: Boolean) of object;
+
+  TSizeCtrl = class(TComponent)
+  private
+    FTargets: TList;
+    FEnabled: Boolean;
+    FSnapToGrid: Boolean;
+    FGridSize: Integer;
+    FBtnColor: TColor;
+    FPopupMenu: TPopupMenu;
+    FOnStartSizeMove: TStartEndEvent;
+    FOnEndSizeMove: TStartEndEvent;
+    FOnMouseDown: TMouseDownEvent;
+    FOnSetCursor: TSetCursorEvent;
+    FOnTargetChange: TNotifyEvent;
+    FOnKeyDown: TKeyEvent;
+    function GetTargetCount: Integer;
+    function GetTargets(Index: Integer): TControl;
+  public
+    constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
+    procedure Update;
+    function RegisterControl(Control: TControl): Integer;
+    procedure UnRegisterAll;
+    function RegisteredIndex(Control: TControl): Integer;
+    procedure UnRegisterControl(Control: TControl);
+    procedure AddTarget(Control: TControl);
+    procedure DeleteTarget(Control: TControl);
+    procedure ClearTargets;
+    function TargetIndex(Control: TControl): Integer;
+    property Enabled: Boolean read FEnabled write FEnabled;
+    property BtnColor: TColor read FBtnColor write FBtnColor;
+    property SnapToGrid: Boolean read FSnapToGrid write FSnapToGrid;
+    property GridSize: Integer read FGridSize write FGridSize;
+    property PopupMenu: TPopupMenu read FPopupMenu write FPopupMenu;
+    property TargetCount: Integer read GetTargetCount;
+    property Targets[Index: Integer]: TControl read GetTargets;
+    property OnStartSizeMove: TStartEndEvent read FOnStartSizeMove write FOnStartSizeMove;
+    property OnEndSizeMove: TStartEndEvent read FOnEndSizeMove write FOnEndSizeMove;
+    property OnMouseDown: TMouseDownEvent read FOnMouseDown write FOnMouseDown;
+    property OnSetCursor: TSetCursorEvent read FOnSetCursor write FOnSetCursor;
+    property OnTargetChange: TNotifyEvent read FOnTargetChange write FOnTargetChange;
+    property OnKeyDown: TKeyEvent read FOnKeyDown write FOnKeyDown;
+  end;
+
+implementation
+
+constructor TSizeCtrl.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  FTargets := TList.Create;
+  FEnabled := True;
+end;
+
+destructor TSizeCtrl.Destroy;
+begin
+  FTargets.Free;
+  inherited Destroy;
+end;
+
+function TSizeCtrl.GetTargetCount: Integer;
+begin
+  Result := FTargets.Count;
+end;
+
+function TSizeCtrl.GetTargets(Index: Integer): TControl;
+begin
+  Result := TControl(FTargets[Index]);
+end;
+
+procedure TSizeCtrl.Update;
+begin
+end;
+
+function TSizeCtrl.RegisterControl(Control: TControl): Integer;
+begin
+  Result := -1;
+end;
+
+procedure TSizeCtrl.UnRegisterAll;
+begin
+  FTargets.Clear;
+end;
+
+function TSizeCtrl.RegisteredIndex(Control: TControl): Integer;
+begin
+  Result := FTargets.IndexOf(Control);
+end;
+
+procedure TSizeCtrl.UnRegisterControl(Control: TControl);
+begin
+  FTargets.Remove(Control);
+end;
+
+procedure TSizeCtrl.AddTarget(Control: TControl);
+begin
+  if FTargets.IndexOf(Control) < 0 then
+    FTargets.Add(Control);
+end;
+
+procedure TSizeCtrl.DeleteTarget(Control: TControl);
+begin
+  FTargets.Remove(Control);
+end;
+
+procedure TSizeCtrl.ClearTargets;
+begin
+  FTargets.Clear;
+end;
+
+function TSizeCtrl.TargetIndex(Control: TControl): Integer;
+begin
+  Result := FTargets.IndexOf(Control);
+end;
+
+end.
+{$ENDIF}

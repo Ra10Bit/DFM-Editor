@@ -122,6 +122,7 @@ type
         TreeView1: TTreeView;
       Tab_Output: TTabSheet;
         Memo_Output: TMemo;
+        Memo_Log: TMemo;
 
     StatusBar1: TStatusBar;
       ProgressBar1: TProgressBar;
@@ -188,11 +189,13 @@ type
     IL_TreeView: TImageList;
 
     Pnl_Debug: TPanel;
+    Timer_Log: TTimer;
 
     procedure FormActivate(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose:boolean);
     procedure FormDestroy(Sender: TObject);
+    procedure Timer_LogTimer(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word;
       Shift: TShiftState);
     //MainMenu
@@ -298,9 +301,9 @@ var
 implementation
 
 uses dfmparse_u,preview_u,addproperty_u,pref_u, rttifunctions_u, functions_u, about_u, chooseRes_u, unit_u,
-  inspector_u, options_u, palette_u;
+  inspector_u, options_u, palette_u, log_u{$IFDEF FPC}, LResources{$ENDIF};
 
-{$R *.DFM}
+{$IFDEF FPC}{$R *.lfm}{$ELSE}{$R *.DFM}{$ENDIF}
 //help-functions
 procedure renameNode(node:TTreenode);
 var p:integer;
@@ -324,28 +327,14 @@ begin
 end;
 
 procedure TForm_DFMMain.AppException(Sender: TObject; E: Exception);
-var s:string;
-    i:integer;
-    vi:TVersioninfo;
 begin
-  SetWindowPos(self.handle,hwnd_top,0,0,0,0,swp_noMove or swp_noSize);
-  if e is eParserError then
+  LogException(E);
+  if E is EParserError then
   begin
-    //code for getting linenumber from errormessage
     pagecontrol1.ActivePage:=Tab_Output;
     pagecontrol1change(self);
-    s:=e.Message;
-    i:=length(s);
-    while s[i] in ['0'..'9'] do dec(i);
-    spinedit1.text:=(copy(s,i+1,length(s)-i));
-    Btn_GotoLineClick(self);
   end;
-  if MessageBox(handle,PCHAR(e.Message+' ('+e.ClassName+')'+#13#13+LocalizeString('Ask_ReportBug')),PCHAR(LocalizeString('Cap_Error')),MB_IconError or MB_YesNO)=mrYes then
-  begin
-    vi:=GetFileVersion(paramstr(0));
-    shellexecute(hinstance,'open',PChar(format(page_request+'&caption='+e.Message+' ('+e.ClassName+')',[VersionToStr(vi),cfg.language])),'','',sw_shownormal);
-    //'http://www.fw-web.de/scripts/support.php?app=dfmedit&version='+VersionToStr(vi)+'&lang='+cfg.language+'&caption='+e.Message+' ('+e.ClassName+')'),'','',sw_shownormal);
-  end;
+  // no dialog: the exception is already in dfmedit.log and the log pane
 end;
 
 procedure TForm_DFMMain.AppMessage(var Msg: TMsg; var Handled: Boolean);
@@ -579,9 +568,16 @@ begin
     FileToLoad:='';
   end;
   BringtoFront;
+{$IFDEF FPC}
+  // inspector/palette are created after the main form in dfmedit.lpr;
+  // FormActivate can fire during main-form handle creation, when they
+  // are still nil -> guard, and use LCL z-order calls instead of SetWindowPos.
+  // SendToBack skipped under FPC: LCL z-order trap on unregistered forms.
+{$ELSE}
   setWindowPos(form_DFMInspector.Handle,HWND_Bottom,0,0,0,0,SWP_NoMove or SWP_NoSize or SWP_NoActivate);
   setWindowPos(form_DFMPalette.Handle,HWND_Bottom,0,0,0,0,SWP_NoMove or SWP_NoSize or SWP_NoActivate);
   SetWindowPos(self.handle,hwnd_top,0,0,0,0,swp_noMove or swp_noSize or swp_noActivate);
+{$ENDIF}
 end;
 
 procedure TForm_DFMMain.FormCreate(Sender: TObject);
@@ -590,11 +586,20 @@ var vi:TVersionInfo;
   MA:TMenuArray;
 begin
   Application.OnException := AppException;
+  Timer_Log := TTimer.Create(Self);
+  Timer_Log.Interval := 500;
+  Timer_Log.OnTimer := Timer_LogTimer;
+{$IFNDEF FPC}
   Application.OnMessage:=AppMessage;
+{$ENDIF}
   ConfFile:=extractfilepath(paramstr(0))+_ConfFile;
   CompFile:=extractfilepath(paramstr(0))+_obj_dir+_CompFile;
   PropFile:=extractfilepath(paramstr(0))+_obj_dir+_PropFile;
   UnwantedFile:=extractfilepath(paramstr(0))+_obj_dir+_UnwantedFile;
+  // .obj files live next to the exe in this repo layout, not in obj\
+  if not FileExists(CompFile) then CompFile:=extractfilepath(paramstr(0))+_CompFile;
+  if not FileExists(PropFile) then PropFile:=extractfilepath(paramstr(0))+_PropFile;
+  if not FileExists(UnwantedFile) then UnwantedFile:=extractfilepath(paramstr(0))+_UnwantedFile;
   progressbar1.Width:=Statusbar1.width-Statusbar1.Panels[0].width-60;
   cfg.FileHistory:=TFileHistory.Create;
   ma[0]:=MI_LastFiles;
@@ -627,6 +632,12 @@ begin
     end;
   end else PostMessage(self.handle,WM_RecreateForms,0,0);//timer1.enabled:=true;
   Caption:=Caption+' (V'+VersionToStr(vi)+capExt+')';
+{$IFDEF FPC}
+  // LCL TToolButton shows DropdownMenu on every click and never fires
+  // OnClick (empty Popup_History -> button looks dead). History is
+  // still reachable via MI_LastFiles in the main menu.
+  TB_Open.DropdownMenu := nil;
+{$ENDIF}
 end;
 
 procedure TForm_DFMMain.FormCloseQuery(Sender: TObject; var CanClose:boolean);
@@ -642,11 +653,17 @@ end;
 
 procedure TForm_DFMMain.FormDestroy(Sender: TObject);
 begin
+  Timer_Log.Free;
   DragAcceptfiles(Form_DFMMain.handle,false);
   {$IFNDEF NOPACKAGES}
   unloadPackages;
   {$ENDIF}
   cfg.FileHistory.free;
+end;
+
+procedure TForm_DFMMain.Timer_LogTimer(Sender: TObject);
+begin
+  FlushLogToMemo(Memo_Log);
 end;
 
 procedure TForm_DFMMain.FormKeyDown(Sender: TObject; var Key: Word;
@@ -839,8 +856,8 @@ begin
     sl.free;
     for i:=0 to tn.Count-1 do
     begin
-      tn.Item[i].ImageIndex:=iiProperty;
-      tn.Item[i].SelectedIndex:=iiPropertySel;
+      ChildNodeAt(tn, i).ImageIndex:=iiProperty;
+      ChildNodeAt(tn, i).SelectedIndex:=iiPropertySel;
     end;
     tn.Expand(false);
     tn.Selected:=true;
@@ -870,7 +887,7 @@ begin
   begin
     if OpenSaveFileDialog(self.handle,
       '',
-      'Delphi-Form|*.dfm|Lazarus-Form|*.lfm',
+      'Delphi-Form|*.dfm|Lazarus-Form|*.lfm|SCADA-Form|*.rst',
       extractFilepath(paramstr(0)),
       TB_Open.Hint,
       fName,
@@ -974,11 +991,17 @@ begin
         filechanged:=false;
         if (ext='.lfm') then
         begin
+{$IFDEF FPC}
+          // built-in LCL conversion, no external lazres.exe needed
+          if not LFMtoLRSfile(fname) then
+            ShowMessage(format(LocalizeString('Msg_LazresNotFound'),[fname]));
+{$ELSE}
           if fileexists(cfg.lazres) then
           begin
             cmd:='"'+cfg.lazres+'" "'+bname+'.lrs" "'+fname+'"';
             Winexec(PCHAR({'cmd /c '+}cmd{+'>lazres.log'}),sw_Show);
           end else ShowMessage(format(LocalizeString('Msg_LazresNotFound'),[cfg.lazres]));
+{$ENDIF}
         end;
         statusbar1.panels[0].Text:=LoadedFile;
         Statusbar1.Hint:=LoadedFile;
@@ -1089,14 +1112,14 @@ begin
   if memo_output.Text<>'' then
   begin
     //first check if output valid
-    loading:=true;
+    Classes_u.loading:=true;
     form_DFMPreview.close;
     s:=memo_output.lines.Strings[0];
     p:=pos(':',s);
     s:=lowercase(trim(copy(s,p+1,length(s)-p)));
     if s='tform_dfmpreview' then
-      AssignDFMToForm(memo_output.lines);
-    loading:=false;
+      AssignDFMToForm(memo_output.lines, LoadedFile);
+    Classes_u.loading:=false;
   end else showmessage(LocalizeString('Msg_NoOutput'));
 end;
 
@@ -1183,13 +1206,13 @@ end;
 procedure TForm_DFMMain.TB_MenuEditorClick(Sender: TObject);
 begin
   Form_DFMPreview.Free;
-  loading:=true;
+  Classes_u.loading:=true;
   Form_DFMPreview:=TForm_DFMPreview.create(Application);
   LocalizeControls(Form_DFMPreview,cfg.language);
   form_DFMPreview.CreateMenuEditor(treeview1.Selected);
   form_dfmpreview.Caption:=TB_MenuEditor.Hint;
   form_dfmpreview.Show;//+hide palette
-  loading:=false;
+  Classes_u.loading:=false;
   enabled:=false;
 end;
 
@@ -1438,7 +1461,7 @@ var tn,tn_sel:TTreenode;
     p1,p2:integer;
     r:TDataRec;
 begin
-  loading:=true;
+  Classes_u.loading:=true;
   UpdateToolbar;
   tn_sel:=Treeview1.Selected;
   Pnl_Object.Visible:=assigned(tn_sel);
@@ -1476,7 +1499,7 @@ begin
       Memo_Special.lines.text:='';
     end;
     GrpBox_Special.visible:=assigned(r) and (r.kind<>dkCollection);
-    loading:=false;
+    Classes_u.loading:=false;
   end;
   NodeChanged:=false;
 end;
@@ -1491,17 +1514,27 @@ procedure TForm_DFMMain.TreeView1Deletion(Sender: TObject; Node: TTreeNode);
 var p:integer;
     s:string;
 begin
+  if (csDestroying in ComponentState) then
+  begin
+    // during form destruction CB_Objects may already be freed (dangling)
+    if assigned(node.Data) and not Recreate then
+      TDataRec(node.Data).Free;
+    Exit;
+  end;
   if assigned(node.Data) and not Recreate then
   begin
     //OutputDebugString(Pchar(node.text+' will be freed'));
     TDataRec(node.Data).Free;
   end;
-  if isObject(node) then
+  if isObject(node) and Assigned(CB_Objects) and Assigned(CB_Objects.Items) then
   begin
     p:=pos(' ',node.text);
-    s:=copy(node.text,p+1,length(node.text)-p);
-    p:=CB_Objects.Items.IndexOf(s);
-    if p>-1 then CB_Objects.Items.Delete(p);
+    if p>0 then
+    begin
+      s:=copy(node.text,p+1,length(node.text)-p);
+      p:=CB_Objects.Items.IndexOf(s);
+      if p>-1 then CB_Objects.Items.Delete(p);
+    end;
   end;
 end;
 

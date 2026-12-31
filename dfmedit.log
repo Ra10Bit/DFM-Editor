@@ -1,0 +1,55 @@
+2026-12-31 15:19:14 preview: BuildPreviewText start C:\GitRakurs\rsp\rspages\Main.Form.lfm
+2026-12-31 15:19:14 preview: LoadDFM start
+2026-12-31 15:19:14 preview: LoadDFM done, Generate start
+2026-12-31 15:19:14 Unknown property: Left on TOpenDialog
+2026-12-31 15:19:14 Unknown property: Top on TOpenDialog
+2026-12-31 15:19:14 Unknown property: Left on TActionList
+2026-12-31 15:19:14 Unknown property: Top on TActionList
+2026-12-31 15:19:14 Unknown property: Left on TImageList
+2026-12-31 15:19:14 Unknown property: Top on TImageList
+2026-12-31 15:19:15 Unknown property: Left on TMainMenu
+2026-12-31 15:19:15 Unknown property: Top on TMainMenu
+2026-12-31 15:19:15 Unknown property: Left on TPopupMenu
+2026-12-31 15:19:15 Unknown property: Top on TPopupMenu
+2026-12-31 15:19:15 preview: Generate done, len=25467
+2026-12-31 15:47:45 Unknown property: Left on TOpenDialog
+2026-12-31 15:47:45 Unknown property: Top on TOpenDialog
+2026-12-31 15:47:45 Unknown property: Left on TActionList
+2026-12-31 15:47:45 Unknown property: Top on TActionList
+2026-12-31 15:47:47 Unknown property: Left on TImageList
+2026-12-31 15:47:47 Unknown property: Top on TImageList
+2026-12-31 15:47:47 Unknown property: Left on TMainMenu
+2026-12-31 15:47:47 Unknown property: Top on TMainMenu
+2026-12-31 15:47:47 Unknown property: Left on TPopupMenu
+2026-12-31 15:47:47 Unknown property: Top on TPopupMenu
+2026-12-31 15:47:47 Preview: loaded 158 icons from C:\GitRakurs\rsp\rspages\icons\toolbar_16.png
+2026-12-31 15:49:02 Unknown property: Title on TForm
+2026-12-31 15:49:02 Unknown property: Animation.Strings on TButton
+2026-12-31 15:49:02 Unknown property: State on TButton
+2026-12-31 15:49:02 Unknown property: State on TButton
+2026-12-31 15:49:02 Unknown property: State on TButton
+2026-12-31 15:49:02 Unknown property: SelLength on TEdit
+2026-12-31 15:49:02 Unknown property: SelStart on TEdit
+2026-12-31 15:49:40 Unknown property: Title on TForm
+2026-12-31 15:49:40 Unknown property: HorzScrollBar.Increment on TImage
+2026-12-31 15:49:40 Unknown property: HorzScrollBar.Range on TImage
+2026-12-31 15:49:40 Unknown property: VertScrollBar.Increment on TImage
+2026-12-31 15:49:40 Unknown property: VertScrollBar.Range on TImage
+2026-12-31 15:49:40 Unknown property: VertScrollBar.Visible on TImage
+2026-12-31 15:49:40 Unknown property: DocWidth on TImage
+2026-12-31 15:49:40 Unknown property: DocHeight on TImage
+2026-12-31 15:49:40 Unknown property: DocFrameColor on TImage
+2026-12-31 15:49:40 Unknown property: DocShadowColor on TImage
+2026-12-31 15:49:40 Unknown property: DocSpaceBrush.Color on TImage
+2026-12-31 15:49:40 Unknown property: DocSpaceBrush.Style on TImage
+2026-12-31 15:49:40 Unknown property: DocSpaceFill on TImage
+2026-12-31 15:49:40 Unknown property: ShowDocFrame on TImage
+2026-12-31 15:49:40 Unknown property: GridStyle on TImage
+2026-12-31 15:49:40 Unknown property: GridColor on TImage
+2026-12-31 15:49:40 Unknown property: GridPixColor on TImage
+2026-12-31 15:49:40 Unknown property: GridHorizSize on TImage
+2026-12-31 15:49:40 Unknown property: GridVertSize on TImage
+2026-12-31 15:49:40 Unknown property: TabOrder on TImage
+2026-12-31 15:49:40 Unknown property: EgdFile on TImage
+2026-12-31 15:49:40 Unknown property: Frozen on TPanel
+2026-12-31 15:49:40 Unknown property: Transparent on TPanel

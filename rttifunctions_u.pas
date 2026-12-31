@@ -12,7 +12,7 @@ License: GPL ( http://gnu.org/licenses/gpl.html )
 interface
 
 uses
-  windows, messages, Classes, sysutils, stdctrls, ComCtrls,graphics, typinfo, Classes_u,
+  windows, messages, Classes, sysutils, stdctrls, ComCtrls,graphics, typinfo, Classes_u, LCLProc,
   dialogs,controls,inifiles,menus;
 
 function IsProperty(Obj:TObject; AProperty: String): Boolean;
@@ -89,7 +89,11 @@ begin
   begin
     PI:= GetPropInfo(Obj.ClassInfo, copy(AProperty,1,p-1));
     if not assigned(PI) then exit;
+{$IFDEF FPC}
+    TI:=PI^.PropType;
+{$ELSE}
     TI:=PI^.PropType^;
+{$ENDIF}
     if not assigned(TI) then exit;
     PI:=GetPropInfo(ti,copy(AProperty,p+1,length(AProperty)-p));
   end else
@@ -97,16 +101,24 @@ begin
     PI := GetPropInfo(Obj.ClassInfo, AProperty);
   end;
   if not assigned(PI) then exit;
+{$IFDEF FPC}
+  TI:=PI^.PropType;
+{$ELSE}
   TI:=PI^.PropType^;
+{$ENDIF}
   if not assigned(TI) then exit;
-  if ti.Kind=tkEnumeration then
+  if ti^.Kind=tkEnumeration then
     result:=GetEnumValue(TI,AValue)<>-1
-  else if ti.Kind=tkSet then
+  else if ti^.Kind=tkSet then
   begin
     //if tkset includes unknown value, property will be deleted
     result:=true;
     TD:=GetTypeData(TI);
-    TI2:=TD.CompType^;
+{$IFDEF FPC}
+    TI2:=TD^.CompType;
+{$ELSE}
+    TI2:=TD^.CompType^;
+{$ENDIF}
 
     s:=copy(AValue,2,length(AValue)-2);
     s3:='';
@@ -131,6 +143,13 @@ begin
     result:=true;
 end;
 
+{$IFDEF FPC}
+function FindTypeInfo(const ATypeName: string): PTypeInfo;
+begin
+  // shortcut: FPC has no global type-info registry scan (Delphi PE code-segment walk); callers must check for nil
+  Result := nil;
+end;
+{$ELSE}
 //**********************  functions for FindTypeInfo  **********************
 function EnumTypeInfos_base(AModule: integer; AFunc: TEnumTypeInfoFunc; AUserData: Pointer): PTypeInfo;
 // copyright (c) 1998 Hagen Reddmann
@@ -233,6 +252,7 @@ begin
   Result := EnumTypeInfos(IsTypeCorrespondingToName, PChar(ATypeName));
 end;
 //******************** end - functions for FindTypeInfo  ********************
+{$ENDIF}
 
 function GetEnumNames(AEnum: PTypeInfo; Names: TStrings): Boolean;
 var
@@ -243,9 +263,9 @@ begin
     if not Assigned(Names) then Abort;
     Names.Clear;
     if not Assigned(AEnum) then Abort;
-    if AEnum.Kind <> tkEnumeration then Abort;
+    if AEnum^.Kind <> tkEnumeration then Abort;
     TypeData:= GetTypeData(AEnum);
-    for i:= TypeData.MinValue to TypeData.MaxValue do
+    for i:= TypeData^.MinValue to TypeData^.MaxValue do
       Names.Add(GetEnumName(AEnum, I));
     Result:= True;
   except
@@ -272,9 +292,13 @@ begin
     otype.CompType:=findTypeinfo(s);
     if assigned(otype.CompType) then
     begin
-      otype.PropKind:=otype.CompType.Kind;
+      otype.PropKind:=otype.CompType^.Kind;
       if otype.PropKind=tkset then
-        otype.CompType:=GetTypeData(otype.CompType).CompType^;
+{$IFDEF FPC}
+        otype.CompType:=GetTypeData(otype.CompType)^.CompType;
+{$ELSE}
+        otype.CompType:=GetTypeData(otype.CompType)^.CompType^;
+{$ENDIF};
     end;
     oType.TypeName:=s;
     p:=list.IndexOf(sl.strings[i]);
@@ -310,7 +334,7 @@ begin
   if not assigned(ti) then exit;
   td:=getTypeData(ti);
   if not assigned(td) then exit;
-  classe:=td.ClassType;
+  classe:=td^.ClassType;
   *)
   if assigned(classe) then
   begin
@@ -320,13 +344,18 @@ begin
     x:=getproplist(dummy,tkAny,pl);
     for i:=0 to x-1 do
     begin
-      propname:=pl^[i].name;
+      propname:=pl^[i]^.name;
       oType:=TTypeObject.create;
-      oType.PropKind:=pl^[i].PropType^.Kind;
-      oType.TypeName:=pl^[i].PropType^.name;
-      if pl^[i].PropType^.Kind=tkSet then
-        oType.CompType:=GetTypeData(pl^[i].PropType^).CompType^
-      else
+      oType.PropKind:=pl^[i]^.PropType^.Kind;
+      oType.TypeName:=pl^[i]^.PropType^.name;
+      if pl^[i]^.PropType^.Kind=tkSet then
+      begin
+{$IFDEF FPC}
+        oType.CompType:=GetTypeData(pl^[i]^.PropType)^.CompType;
+{$ELSE}
+        oType.CompType:=GetTypeData(pl^[i]^.PropType^)^.CompType^;
+{$ENDIF}
+      end else
         oType.CompType:=FindTypeInfo(oType.TypeName);
       if AppendSubclasses and (oType.propKind=tkClass) then
       begin
@@ -460,41 +489,41 @@ begin
     pi:=getPropInfo(findTypeInfo(obj.classname),prop);
     if assigned(pi) then
     begin
-      if pi.PropType^.Kind in [tkEnumeration] then
+      if pi^.PropType^.Kind in [tkEnumeration] then
       begin
-        v:=getEnumValue(pi.PropType^,value);
+        v:=getEnumValue(pi^.PropType,value);
         if v>-1 then
           setOrdProp(obj,pi,v)
         else
           Raise ERangeError.Create('');
-      end else if pi.PropType^.Kind in [tkInteger] then
+      end else if pi^.PropType^.Kind in [tkInteger] then
       begin
-        if pi.PropType^.Name='TColor' then
+        if pi^.PropType^.Name='TColor' then
           v:=StringToColor(value)
-        else if pi.PropType^.Name='TCursor' then
+        else if pi^.PropType^.Name='TCursor' then
           v:=StringToCursor(value)
-        else if pi.PropType^.Name='TFontCharset' then
+        else if pi^.PropType^.Name='TFontCharset' then
           IdentToCharset(value,v)
-        else if pi.PropType^=TypeInfo(TShortcut) then
+        else if pi^.PropType=TypeInfo(TShortcut) then
           v:=TextToShortCut(value)
         else
           v:=StrToInt(value);
         setOrdProp(obj,pi,v);
-      end else if pi.PropType^.Kind in [tkSet] then
+      end else if pi^.PropType^.Kind in [tkSet] then
         SetSet(obj,prop,value)
-      else if pi.PropType^.Kind in [tkString, tkWChar, tkLString, tkWString] then
+      else if pi^.PropType^.Kind in [tkString, tkWChar, tkLString, tkWString] then
       begin
         setStrProp(obj,pi,value);
         value:=''''+value+'''';
-      end else if pi.PropType^.Kind in [tkClass] then
+      end else if pi^.PropType^.Kind in [tkClass] then
       begin
-        if isInherited(pi.PropType^.Name,TComponent) then
+        if isInherited(pi^.PropType^.Name,TComponent) then
         begin
           c:=comp;
           while c.GetParentComponent<>nil do c:=c.GetParentComponent;
           c:=c.FindComponent(Value);
           if (value='') or (assigned(c)) then
-            SetOrdProp(obj,pi,longint(TPersistent(c)))
+            SetOrdProp(obj,pi,longint(Pointer(c)))
           else
           begin
             showmessage(format(localizeString('Msg_ComponentNotFound'),[Value]));
@@ -505,11 +534,11 @@ begin
           result:=sprNoChangeAllowed;  //prevent direct editing of non-component-classes
           setOrdProp(obj,pi,strToInt(Value));
         end;
-      end else if pi.PropType^.Kind in [tkFloat] then
+      end else if pi^.PropType^.Kind in [tkFloat] then
       begin
-        //if pi.PropType^=TypeInfo(TDate) then
+        //if pi^.PropType=TypeInfo(TDate) then
         //  SetFloatProp(obj,pi,StrToFloat(Value))
-        //else if pi.PropType^=TypeInfo(TTime) then
+        //else if pi^.PropType=TypeInfo(TTime) then
         //  SetFloatProp(obj,pi,StrToFloat(Value))
         //else
           SetFloatProp(obj,pi,strToFloat(Value));
@@ -558,7 +587,15 @@ begin
   if assigned(setInfo) then
   begin
     td:=GetTypeData(setinfo);
-    if assigned(td) then ti:=td.CompType^;
+{$IFDEF FPC}
+    if assigned(td) then ti:=td^.CompType;
+{$ELSE}
+  {$IFDEF FPC}
+  if assigned(td) then ti:=td^.CompType;
+{$ELSE}
+  if assigned(td) then ti:=td^.CompType^;
+{$ENDIF}
+{$ENDIF}
     if assigned(ti) then
     begin
       s:=copy(valueStr,2,length(ValueStr)-2);
@@ -592,7 +629,7 @@ begin
   result:='';
   v:=getOrdProp(instance,PropInfo);
   try
-    result:=getEnumName(PropInfo.PropType^,v);
+    result:=getEnumName(PropInfo^.PropType,v);
   except
     result:=IntToStr(v);
   end;
@@ -602,11 +639,11 @@ function GetIntVal(instance:TObject;PropInfo:pPropInfo):string;
 var v:integer;
 begin
   v:=getOrdProp(instance,PropInfo);
-  if propinfo.PropType^.name = 'TColor' then
+  if propinfo^.PropType^.name = 'TColor' then
     result:=colortoString(v)
-  else if propinfo.PropType^.name = 'TCursor' then
+  else if propinfo^.PropType^.name = 'TCursor' then
     result:=cursortoString(v)
-  else if propinfo.PropType^.name = 'TFontCharset' then
+  else if propinfo^.PropType^.name = 'TFontCharset' then
     CharsetToIdent(v,result)
   else result:=IntToStr(v);
 end;
@@ -618,10 +655,10 @@ begin
   //showmessage(inttostr(integer(instance))+' '+PropInfo.Name+':'+inttostr(integer(PropInfo)));
   if i<>0 then //=nil
   begin
-    if TObject(i) is TComponent then
-      result:=TComponent(i).Name
+    if TObject(Pointer(i)) is TComponent then
+      result:=TComponent(Pointer(i)).Name
     else
-      result:=TObject(i).ClassName;
+      result:=TObject(Pointer(i)).ClassName;
   end else
     result:='';
 end;
@@ -632,9 +669,13 @@ var ti:pTypeInfo;
     val,i,v:integer;
 begin
   result:='';
+{$IFDEF FPC}
+  ti:=PropInfo^.PropType;
+{$ELSE}
   ti:=PropInfo^.PropType^;
+{$ENDIF}
   td:=GetTypeData(ti);
-  if assigned(td) then ti:=td.CompType^;
+  if assigned(td) then ti:=td^.CompType;
   val:=GetOrdProp(instance,propinfo);
   for i:=0 to 15 do
   begin
@@ -662,7 +703,7 @@ begin
   pi:=GetPropInfo(findTypeInfo(instance.classname),prop);
   if assigned(pi) then
   begin
-    case pi.PropType^.Kind of
+    case pi^.PropType^.Kind of
       tkInteger: Result:=GetIntVal(instance,pi);
       tkFloat: Result:=FloatToStr(GetFloatProp(instance,pi));
       tkEnumeration:Result:=GetEnumVal(instance,pi);
@@ -683,8 +724,12 @@ begin
   if assigned(ti) then
     pi:=getPropInfo(ti,prop);
 
+{$IFDEF FPC}
+  ti:=pi^.PropType;
+{$ELSE}
   ti:=pi^.PropType^;
-  if ti.Kind=tkSet then
+{$ENDIF}
+  if ti^.Kind=tkSet then
   begin
     val:=getsetValue(ti,value);
     if assigned(pi) then
@@ -716,7 +761,7 @@ begin
     while (Assigned(Result) and (ii < SL.Count)) do
     begin
       Info := GetPropInfo(Result.classinfo, SL[ii]);
-      if ((Info = nil) or (Info.PropType^.Kind <> tkClass)) then
+      if ((Info = nil) or (Info^.PropType^.Kind <> tkClass)) then
         Result := nil
       else
       begin
@@ -751,7 +796,7 @@ begin
     while (Assigned(Result) and (ii < SL.Count)) do
     begin
       Info := GetPropInfo(Result.classinfo, SL[ii]);
-      if ((Info = nil) or (Info.PropType^.Kind <> tkClass)) then
+      if ((Info = nil) or (Info^.PropType^.Kind <> tkClass)) then
         Result := nil
       else
       begin
@@ -777,7 +822,7 @@ begin
   if not assigned(td) then exit;
   pi:=GetPropInfo(ti,propname);
   if not assigned(pi) then exit;
-  Comp:=TComponentClass(TD.ClassType).Create(nil);
+  Comp:=TComponentClass(TD^.ClassType).Create(nil);
   try
     Coll:=TCollection(GetOrdProp(Comp, pi));
     Result:=Coll.ItemClass.ClassName;
@@ -793,10 +838,16 @@ begin
   td:=nil;
   result:=nil;
   ti:=findTypeInfo(classname);
-  if assigned(ti) and (ti.Kind=tkClass) then
+  if assigned(ti) and (ti^.Kind=tkClass) then
     td:=getTypeData(ti);
   if assigned(td) then
-    result:=td.classType;
+    result:=td^.ClassType
+{$IFDEF FPC}
+  else
+    // under FPC class typeinfos are not in the FindTypeInfo registry;
+    // the Classes registry (GetClass) is nil-safe and always populated
+    result:=GetClass(classname);
+{$ENDIF}
 end;
 
 function GetCompHierarchy(CompType:string):string;

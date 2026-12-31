@@ -13,11 +13,19 @@ License: GPL ( http://gnu.org/licenses/gpl.html )
 
 interface
 
+{$IFDEF FPC}
+uses
+  Messages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs,
+  Grids, StdCtrls, typinfo, ExtCtrls, functions_u, rttifunctions_u,
+  SizeControl,
+  Buttons, Classes_u, comctrls, Menus, checklst, LCLProc;
+{$ELSE}
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs,
   Grids, StdCtrls,typinfo, ExtCtrls,functions_u, rttifunctions_u,
   SizeControl,
   Buttons,Classes_u,comctrls, Menus, checklst;
+{$ENDIF}
 
 type
   TForm_DFMInspector = class(TForm)
@@ -30,8 +38,10 @@ type
     UpDown1: TUpDown;
     ComboBox1: TComboBox;
     CheckListBox1: TCheckListBox;
+{$IFNDEF FPC}
     HotKey1: THotKey;
     DateTimePicker1: TDateTimePicker;
+{$ENDIF}
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
@@ -57,22 +67,28 @@ type
     procedure ComboBox1Exit(Sender: TObject);
     procedure ComboBox1DblClick(Sender: TObject);
     procedure CheckListBox1Exit(Sender: TObject);
+{$IFNDEF FPC}
     procedure HotKey1Exit(Sender: TObject);
     procedure DateTimePicker1Exit(Sender: TObject);
+{$ENDIF}
   private
     { Private-Deklarationen }
     oldrow,selrow,lastline:integer;
     oldvalue:string;
     showUpdown:Boolean;
     editcontrol:TComponent;//Control;
+{$IFNDEF FPC}
     sgwndproc:TWndMethod;
+{$ENDIF}
     FWCombo:TFWCombobox;
     inPlaceEditor:TWinControl;
+{$IFNDEF FPC}
     procedure WMGetMinMaxInfo(Var Msg: TMessage); Message WM_GETMINMAXINFO;
     procedure WMExitSizeMove(var Msg: TMessage); message WM_EXITSIZEMOVE;
     procedure CMDialogKey(var msg: TCMDialogKey); message CM_DIALOGKEY;
     procedure WMMouseWheel(var msg:TMessage); message WM_MOUSEWHEEL;
     procedure SGWindowProc(var Msg: TMessage);
+{$ENDIF}
     procedure FreeObjects;
     procedure AlignInPlaceEditor(col,row:integer);
     procedure SetInPlaceEditorValue(value:string);
@@ -98,9 +114,10 @@ implementation
 uses preview_u, main_u, addproperty_u, dfmparse_u,localize_u,MenuEdit_u,
   palette_u;
 
-{$R *.DFM}
+{$IFDEF FPC}{$R *.lfm}{$ELSE}{$R *.DFM}{$ENDIF}
 //********************************************  private  **********************************************************
 //message-methods first
+{$IFNDEF FPC}
 Procedure TForm_DFMInspector.WMGetMinMaxInfo(Var Msg: TMessage);
 Begin
   PMinMaxInfo(Msg.lParam)^.ptMinTrackSize:= Point(Inspector_MinWidth, Inspector_MinHeight);
@@ -164,6 +181,7 @@ begin
   else
     sgwndproc(msg);
 end;
+{$ENDIF}
 
 //other private methods
 procedure TForm_DFMInspector.AlignInPlaceEditor(col,row:integer);
@@ -220,14 +238,20 @@ begin
   begin
     combobox1.Text:=Value;
     combobox1.SelLength:=length(combobox1.text);
-  end else if inplaceEditor=hotkey1 then
+  end
+{$IFNDEF FPC}
+  else if inplaceEditor=hotkey1 then
   begin
     hotkey1.Hotkey:=TextToShortCut(Value);
-  end else if inPlaceEditor=checklistbox1 then
+  end
+{$ENDIF}
+  else if inPlaceEditor=checklistbox1 then
   begin
     for i:=0 to checklistbox1.items.count-1 do
       checklistbox1.Checked[i]:=(pos(checklistbox1.Items.strings[i],value)>0);
-  end else if inPlaceEditor=datetimePicker1 then
+  end
+{$IFNDEF FPC}
+  else if inPlaceEditor=datetimePicker1 then
   begin
     try
       datetimePicker1.Date:=StrToDate(value);
@@ -239,6 +263,7 @@ begin
       end;
     end;
   end;
+{$ENDIF}
 end;
 
 function TForm_DFMInspector.updatecontrol(control:TControl;prop,value:string):boolean;
@@ -325,9 +350,10 @@ begin
   sL:=TStringlist.create;
   freeObjects;
   oldrow:=0;
-  stringgrid1.Selection:=gr;
   getComponentProps(cName,sl,true);
   stringgrid1.RowCount:=sl.count;
+  if stringgrid1.RowCount=0 then stringgrid1.RowCount:=1; //LCL: Selection below needs a valid row
+  stringgrid1.Selection:=gr;
   for i:=0 to sl.count-1 do
   begin
     stringgrid1.Cells[0,i]:=sl.strings[i];
@@ -485,13 +511,17 @@ begin
   FWCombo.OnExit:=Combobox1Exit;
   FWCombo.OnDblClick:=ComboBox1DblClick;
   //FWCombo.OnKeyDown:=StringGrid1KeyDown;
+{$IFNDEF FPC}
   sgwndproc:=Stringgrid1.WindowProc;
   Stringgrid1.WindowProc:=SGWindowProc;
+{$ENDIF}
 end;
 
 procedure TForm_DFMInspector.FormDestroy(Sender: TObject);
 begin
+{$IFNDEF FPC}
   Stringgrid1.WindowProc:=sgwndproc;
+{$ENDIF}
   FWCombo.free;
   freeObjects;
 //  repProps.free;
@@ -516,7 +546,11 @@ begin
     Stringgrid1.Canvas.LineTo(lastline,Stringgrid1.height);
   end;
   Stringgrid1.canvas.Pen.Mode:=pmCopy;
+{$IFDEF FPC}
+  sw:=20+4;
+{$ELSE}
   sw:=GetSystemMetrics(SM_CXVSCROLL)+4;
+{$ENDIF}
   stringgrid1.colwidths[0]:=HeaderControl1.Sections[1].width;
   w:=Headercontrol1.width-HeaderControl1.Sections[1].width-4-sw;
   HeaderControl1.Sections[2].maxWidth:=w;
@@ -586,7 +620,9 @@ begin
   end else
   begin
     FText:=Stringgrid1.Cells[Col,Row];
-    ti:=TCellOptions(Stringgrid1.Objects[0,Row]).TypeObject.CompType;
+    ti:=nil;
+    if assigned(Stringgrid1.Objects[0,Row]) then //grid may paint before Objects are filled
+      ti:=TCellOptions(Stringgrid1.Objects[0,Row]).TypeObject.CompType;
 
     if FText<>'' then
     begin
@@ -595,7 +631,7 @@ begin
       else if (ti)=TypeInfo(TTime) then
         FText:=TimeToStr(StrToFloat(FText))
       else if (ti)=TypeInfo(TShortCut) then
-        FText:=ShortCutToText(StrToInt(FText))
+        FText:=ShortCutToText(TShortCut(StrToInt(FText)))
       else
         FText:=RemoveSingleQuotes(FText);
     end;
@@ -667,6 +703,11 @@ begin
           Edit1.Text:=oldvalue;
         end;
         ti:=TCellOptions(Stringgrid1.Objects[0,row]).TypeObject.CompType;
+{$IFDEF FPC}
+        if False then
+        begin
+        end else
+{$ELSE}
         if (ti = TypeInfo(TShortCut)) then
         begin
           inPlaceEditor:=Hotkey1;
@@ -676,6 +717,7 @@ begin
           else
             Hotkey1.HotKey:=0;
         end else
+{$ENDIF}
         if (ti = TypeInfo(TColor)) then
         begin
           inPlaceEditor:=FWCombo;
@@ -693,6 +735,7 @@ begin
           inPlaceEditor:=Combobox1;
           getCharsetValues(Combobox1.Items.append);
           Combobox1.Text:=Stringgrid1.Cells[1,row];
+{$IFNDEF FPC}
         end else if (ti = TypeInfo(TDate)) or (ti = TypeInfo(TTime)) then
         begin
           inPlaceEditor:=DateTimePicker1;
@@ -705,6 +748,7 @@ begin
             Datetimepicker1.Kind:=dtkTime;
             Datetimepicker1.Time:=StrToFloat(Stringgrid1.Cells[1,row]);
           end;
+{$ENDIF}
         end;
       end;
     end;
@@ -776,6 +820,7 @@ begin
   changeproperty;
 end;
 
+{$IFNDEF FPC}
 procedure TForm_DFMInspector.DateTimePicker1Exit(Sender: TObject);
 begin
   case DatetimePicker1.Kind of
@@ -790,5 +835,6 @@ begin
   stringgrid1.cells[1,Stringgrid1.row]:=IntToStr(HotKey1.hotkey);
   changeproperty;
 end;
+{$ENDIF}
 
 end.

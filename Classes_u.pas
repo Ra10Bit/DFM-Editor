@@ -13,10 +13,16 @@ License: GPL ( http://gnu.org/licenses/gpl.html )
 
 interface
 
+{$IFDEF FPC}
+uses SysUtils, Classes, Graphics, Controls, Forms, Dialogs,
+  StdCtrls, typinfo, menus, ExtCtrls, Buttons, MaskEdit, Grids, checklst,
+  ComCtrls, ToolWin, ExtDlgs, Spin, SizeControl, inifiles;
+{$ELSE}
 uses Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs,
   StdCtrls,typinfo,menus, ExtCtrls, Buttons, Mask, Grids, checklst,
   TeeProcs, TeEngine, Chart, ComCtrls, ToolWin, ExtDlgs, MPlayer, Spin,
   ColorGrd, Gauges,SizeControl,inifiles;
+{$ENDIF}
 
 const
   Add_MinHeight=400;
@@ -67,7 +73,7 @@ const
   iiReplaceProp=12;
   
   lng_prefix='dfm_';
-  lng_dir='lang\';
+  lng_dir=''; // *.lng sit next to the exe (repo root, _pack.bat), not in lang\
 
   _ConfFile='dfmedit.ini';
   _obj_dir='obj\';
@@ -95,6 +101,9 @@ const
     'write','default','index','private','resident','writeonly','dispid',
     'message','protected');
 
+{$IFDEF FPC}
+  WM_USER=1024;
+{$ENDIF}
   WM_RecreateForms=WM_USER+10;
   WM_DrawAlignGrid=WM_USER+11;
 
@@ -122,6 +131,7 @@ type
   TMenuArray=array[0..1] of TMenuItem;
 
   TFileHistory = class
+  private
     FHistory:TStringlist;
     FMax:integer;
     FMenus:TMenuArray;
@@ -159,6 +169,7 @@ type
   end;
 
   TDataRec = class
+  private
     fKind:TDataKind;
     fValue:string;
   public
@@ -197,7 +208,9 @@ type
   private
     fTmpBmp:TBitmap;
     fText:string;
+{$IFNDEF FPC}
     procedure WMEraseBkGnd(var msg: TWMEraseBkGnd); message WM_ERASEBKGND;
+{$ENDIF}
     procedure SetText(value:string);
     procedure RebuildOffScreen;
   protected
@@ -230,9 +243,13 @@ type
       FItemheight,FComboHeight:integer;
       FType:TFWComboType;
       procedure setType(value:TFWComboType);
+{$IFNDEF FPC}
       procedure CNMeasureItem(var Message: TWMMeasureItem); message CN_MEASUREITEM;
+{$ENDIF}
     protected
+{$IFNDEF FPC}
       procedure CreateParams(var Params: TCreateParams); override;
+{$ENDIF}
       procedure DrawItem(Index: Integer; Rect: TRect;
         State: TOwnerDrawState); override;
     public
@@ -424,10 +441,12 @@ begin
   inherited;
 end;
 
+{$IFNDEF FPC}
 procedure TUnknownControl.WMEraseBkGnd(var msg: TWMEraseBkGnd);
 begin
   Msg.Result := 1;
 end;
+{$ENDIF}
 
 procedure TUnknownControl.RebuildOffScreen;
 var w,h:integer;
@@ -463,25 +482,40 @@ begin
 end;
 
 procedure TUnknownControl.Paint;
+{$IFDEF FPC}
+begin
+  Canvas.Draw(0, 0, fTmpBmp);
+{$ELSE}
 begin
   bitblt(Canvas.handle,0,0,width,height,fTmpBmp.canvas.handle,0,0,srccopy);
+{$ENDIF}
 end;
 
 //============================== TFWComboBox ===================================
+{$IFNDEF FPC}
 function EnumFontsProc(var LogFont: TLogFont; var TextMetric: TTextMetric;
   FontType: Integer; Data: Pointer): Integer; stdcall;
 begin
   TStrings(Data).Add(LogFont.lfFaceName);
   Result := 1;
 end;
+{$ENDIF}
 
 procedure GetFontNames(Items:TStrings);
+{$IFDEF FPC}
+var
+  I: Integer;
+begin
+  for I := 0 to Screen.Fonts.Count - 1 do
+    Items.Add(Screen.Fonts[I]);
+{$ELSE}
 var
   DC: HDC;
 begin
   DC := GetDC(0);
   EnumFonts(DC, nil, @EnumFontsProc, Pointer(Items));
   ReleaseDC(0, DC);
+{$ENDIF}
 end;
 
 constructor TFWComboBox.create(AOwner: TComponent);
@@ -540,6 +574,7 @@ begin
   Canvas.DrawFocusRect(Rect);
 end;
 
+{$IFNDEF FPC}
 procedure TFWComboBox.CNMeasureItem(var Message: TWMMeasureItem);
 begin
   if Message.MeasureItemStruct^.ItemId>-1 then
@@ -554,6 +589,7 @@ begin
   with Params do
     Style := Style or CBS_OWNERDRAWVARIABLE;
 end;
+{$ENDIF}
 
 procedure TFWComboBox.setType(value:TFWComboType);
 begin
@@ -589,6 +625,17 @@ end;
 
 initialization
 
+{$IFDEF FPC}
+RegisterClasses([
+  TUnknownControl,TForm,TFont,TGraphic,TPicture,TIcon,TBitmap,TTabSheet,TControlScrollbar, TToolbutton,
+  TMainMenu,TPopupmenu,TMenuItem,TLabel,TEdit,TMemo,TButton,TCheckbox,TRadioButton,TListbox,TCombobox,TScrollbar,TGroupBox,TRadioGroup,TPanel,
+  TBitBtn,TSpeedButton,TMaskEdit,TStringGrid,TDrawGrid,TImage,TShape,TBevel,TScrollBox,TCheckListBox,TSplitter,TStaticText,
+  TTabControl,TPageControl,TImageList,TTrackBar,TProgressBar,TUpDown,TTreeView,TListView,THeaderControl,TStatusBar,TToolBar,TCoolBar,
+  TTimer,TPaintBox,
+  TOpenDialog,TSaveDialog,TOpenPictureDialog,TSavePictureDialog,TFontDialog,TColorDialog,TFindDialog,TReplaceDialog,
+  TSpinedit,THeaderSections,THeaderSection
+])
+{$ELSE}
 RegisterClasses([
   TUnknownControl,TForm,TFont,TGraphic,TPicture,TIcon,TBitmap,TTabSheet,TControlScrollbar, TToolbutton,
   TMainMenu,TPopupmenu,TMenuItem,TLabel,TEdit,TMemo,TButton,TCheckbox,TRadioButton,TListbox,TCombobox,TScrollbar,TGroupBox,TRadioGroup,TPanel,
@@ -598,4 +645,5 @@ RegisterClasses([
   TOpenDialog,TSaveDialog,TOpenPictureDialog,TSavePictureDialog,TFontDialog,TColorDialog,TPrintDialog,TPrinterSetupDialog,TFindDialog,TReplaceDialog,
   TGauge,TColorGrid,TSpinButton,TSpinedit,THeaderSections,THeaderSection
 ])
+{$ENDIF}
 end.
