@@ -383,6 +383,11 @@ begin
     end else b:=nil;
     CB_Language.Items.Objects[i]:=b;
   end;
+{$IFDEF FPC}
+  // English-only build: language selection is a no-op
+  CB_Language.Visible := False;
+  Lbl_Language.Visible := False;
+{$ENDIF}
 end;
 
 procedure TForm_DFMOptions.FormDestroy(Sender: TObject);

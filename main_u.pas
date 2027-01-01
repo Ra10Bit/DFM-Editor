@@ -432,6 +432,17 @@ begin
   end;
 end;
 
+// Initial directory for open/save dialogs: the directory of the last
+// opened file (persisted in dfmedit.ini), falling back to the exe dir.
+function DialogInitialDir: string;
+begin
+  if Assigned(cfg.FileHistory) and (cfg.FileHistory.LastDir <> '') and
+     DirectoryExists(cfg.FileHistory.LastDir) then
+    Result := cfg.FileHistory.LastDir
+  else
+    Result := ExtractFilePath(ParamStr(0));
+end;
+
 procedure TForm_DFMMain.LoadDFMFile(filename:string);
 begin
   if pos('\',filename)=0 then
@@ -640,6 +651,10 @@ begin
   // OnClick (empty Popup_History -> button looks dead). History is
   // still reachable via MI_LastFiles in the main menu.
   TB_Open.DropdownMenu := nil;
+  // Help files do not ship with the Lazarus build; language is fixed to English.
+  TB_About.Visible := False;
+  MI_Help.Visible := False;
+  MI_Help3.Visible := False;
 {$ENDIF}
 end;
 
@@ -661,7 +676,11 @@ begin
   {$IFNDEF NOPACKAGES}
   unloadPackages;
   {$ENDIF}
-  cfg.FileHistory.free;
+  if Assigned(cfg.FileHistory) then
+  begin
+    cfg.FileHistory.Save;
+    cfg.FileHistory.free;
+  end;
 end;
 
 procedure TForm_DFMMain.Timer_LogTimer(Sender: TObject);
@@ -891,7 +910,7 @@ begin
     if OpenSaveFileDialog(self.handle,
       '',
       'Delphi-Form|*.dfm|Lazarus-Form|*.lfm|SCADA-Form|*.rst',
-      extractFilepath(paramstr(0)),
+      DialogInitialDir,
       TB_Open.Hint,
       fName,
       true,0) then
@@ -909,7 +928,7 @@ var i:integer;
     bin:boolean;
 begin
   fl:=TStringList.create;
-  if OpenSaveFileDialog(self.handle,'','Delphi-Form|*.dfm',extractFilePath(paramStr(0)),TB_DFMConvert.Hint,fn,true,OFN_ALLOWMULTISELECT) then
+  if OpenSaveFileDialog(self.handle,'','Delphi-Form|*.dfm',DialogInitialDir,TB_DFMConvert.Hint,fn,true,OFN_ALLOWMULTISELECT) then
   begin
     fl.Text:=trim(fn);
     sl:=TStringlist.create;
@@ -932,7 +951,7 @@ begin
   if OpenSaveFileDialog(self.handle,
     '',
     '*.exe|*.exe|*.dll|*.dll',
-    extractFilepath(paramstr(0)),
+    DialogInitialDir,
     TB_LoadResource.Hint,
     fName,
     true,0) then
@@ -972,7 +991,7 @@ begin
       OpenSaveFileDialog(self.handle,
       '.dfm',
       'Delphi-Form|*.dfm|Lazarus-Form|*.lfm',
-      extractFilepath(paramstr(0)),
+      DialogInitialDir,
       TB_Save.Hint,
       fName,
       false,0);

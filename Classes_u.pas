@@ -136,6 +136,7 @@ type
     FMax:integer;
     FMenus:TMenuArray;
     FClickEvent:TNotifyEvent;
+    FLastDir:string;
   public
     constructor create;
     destructor destroy;override;
@@ -149,6 +150,7 @@ type
     procedure Save;
     procedure SetMenus(menus:TMenuArray;ClickEvent:TNotifyEvent);
     property Max:integer read FMax write FMax;
+    property LastDir:string read FLastDir write FLastDir;
   end;
 
   TConfigRec = record
@@ -274,6 +276,7 @@ implementation
 constructor TFileHistory.create;
 begin
   FHistory:=TStringlist.create;
+  FMax:=5; // Load overrides this from the ini; AddFile relies on it meanwhile
 end;
 
 destructor TFileHistory.destroy;
@@ -286,6 +289,7 @@ procedure TFileHistory.AddFile(filename:string);
 var i,p:integer;
     mi:TMenuItem;
 begin
+  FLastDir:=ExtractFilePath(filename);
   p:=FHistory.IndexOf(filename);
   if p>=0 then
     FHistory.Move(p,0)
@@ -380,6 +384,7 @@ begin
     if s<>'' then
       AddFile(s);
   end;
+  FLastDir:=ini.ReadString('History','LastDir','');
   ini.free;
 end;
 
@@ -390,6 +395,7 @@ begin
   ini:=Tinifile.Create(Conffile);
   ini.EraseSection('History');
   ini.WriteInteger('History','Count',FMax);
+  ini.WriteString('History','LastDir',FLastDir);
   for i:=0 to FHistory.Count-1 do
   begin
     ini.WriteString('History','File'+IntToStr(i),FHistory.Strings[i]);

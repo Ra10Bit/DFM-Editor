@@ -14,9 +14,9 @@ License: GPL ( http://gnu.org/licenses/gpl.html )
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs,
+  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs,{$IFDEF FPC} LMessages{$ENDIF},
   StdCtrls,typinfo,SizeControl,comctrls,
-  Classes_u, Menus,MenuEdit_u;
+  Classes_u, Menus,MenuEdit_u, log_u;
 
 type
 {$IFDEF FPC}
@@ -24,31 +24,65 @@ type
   // still set it (helpers access protected members).
   TPreviewMouseHelper = class helper for TControl
     procedure SetPreviewMouseDown(const H: TMouseEvent);
+    procedure SetPreviewMouseMove(const H: TMouseMoveEvent);
+    procedure SetPreviewMouseUp(const H: TMouseEvent);
+    procedure SetPreviewMouseCapture(Value: Boolean);
   end;
 {$ENDIF}
 {$IFDEF FPC}
   TForm_DFMPreview = class;
-  TPreviewOverlay = class(TCustomControl)
+  TPreviewSelection = class; // forward
+
+  TPreviewFrame = class(TCustomControl)
   private
-    FForm: TForm_DFMPreview;
-    FTarget: TControl;
-    FMode: (omNone, omMove, omResize);
-    FHandle: Integer;
-    FStartPt: TPoint;
-    FStartRect: TRect;
-    procedure SetTarget(const Value: TControl);
-    function HandleAt(X, Y: Integer): Integer;
-    procedure ApplyDrag(X, Y: Integer);
+    FSelection: TPreviewSelection;
   protected
     procedure Paint; override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
     procedure MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
   public
-    constructor Create(AOwner: TComponent; AForm: TForm_DFMPreview);
-    property Target: TControl read FTarget write SetTarget;
+    constructor Create(AOwner: TComponent; ASelection: TPreviewSelection);
+    procedure UpdateRegion;
   end;
 
+  TPreviewHandle = class(TCustomControl)
+  private
+    FSelection: TPreviewSelection;
+    FIndex: Integer;
+  protected
+    procedure Paint; override;
+    procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
+  public
+    constructor Create(AOwner: TComponent; ASelection: TPreviewSelection; AIndex: Integer);
+  end;
+
+  TPreviewSelection = class(TComponent)
+  private
+    FForm: TForm_DFMPreview;
+    FTarget: TControl;
+    FFrame: TPreviewFrame;
+    FHandles: array[0..7] of TPreviewHandle;
+    FDragging: Boolean;
+    FResize: Boolean;
+    FHandle: Integer;
+    FLastScreen: TPoint;
+    procedure SetTarget(const Value: TControl);
+    procedure SyncToTarget;
+    function HandlePoint(Index: Integer; var HX, HY: Integer): Boolean;
+  public
+    constructor Create(AOwner: TComponent; AForm: TForm_DFMPreview);
+    procedure BeginDrag(Resize: Boolean; Handle: Integer);
+    procedure ContinueDrag;
+    procedure EndDrag;
+    procedure SetPopupMenu(const M: TPopupMenu);
+    function HandleAt(Index: Integer): TPreviewHandle;
+    property Target: TControl read FTarget write SetTarget;
+    property Frame: TPreviewFrame read FFrame;
+    property Dragging: Boolean read FDragging;
+  end;
 {$ENDIF}
   TForm_DFMPreview = class(TForm)
     Popup_MenuEditor: TPopupMenu;
@@ -88,7 +122,7 @@ type
   public
     { Public-Deklarationen }
 {$IFDEF FPC}
-    PreviewOverlay: TPreviewOverlay;
+    PreviewOverlay: TPreviewSelection;
     PreviewMenu: TPopupMenu;
     NonVisualForm: TForm;
 {$ENDIF}
@@ -118,6 +152,10 @@ type
 {$IFDEF FPC}
     procedure InstallPreviewEditing;
     procedure PreviewControlMouseDown(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure PreviewControlMouseMove(Sender: TObject; Shift: TShiftState;
+      X, Y: Integer);
+    procedure PreviewControlMouseUp(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: Integer);
     procedure PreviewMenuSaveClick(Sender: TObject);
     procedure PreviewMenuResetClick(Sender: TObject);
@@ -173,131 +211,268 @@ begin
 end;
 
 {$IFDEF FPC}
-// --- FPC preview editing: selection overlay with drag/resize handles,
-// click-to-tree-node selection and a Save/Reset context menu.
+// --- FPC preview editing: selection frame + grab handles (rspages-style:
+// a hollow frame window with a region hole, so the control behind stays
+// fully visible and no background is ever erased). Handles are small
+// opaque controls that paint only themselves. Drag uses screen-space
+// incremental deltas (rspages HandleGrabContinueResize).
 // (TSizeCtrl is a no-op stub under LCL, so this replaces it.)
 
 const
   OverlayMargin = 4;
-  OverlayHandle = 7;
+  OverlayHandle = 11;
 
-constructor TPreviewOverlay.Create(AOwner: TComponent; AForm: TForm_DFMPreview);
+function HandleCursor(Index: Integer): TCursor;
+begin
+  case Index of
+    0, 4: Result := crSizeNWSE;
+    2, 6: Result := crSizeNESW;
+    1, 5: Result := crSizeNS;
+    3, 7: Result := crSizeWE;
+  else
+    Result := crDefault;
+  end;
+end;
+
+constructor TPreviewFrame.Create(AOwner: TComponent; ASelection: TPreviewSelection);
 begin
   inherited Create(AOwner);
-  FForm := AForm;
-  ControlStyle := ControlStyle - [csOpaque];
+  FSelection := ASelection;
+  ControlStyle := ControlStyle + [csNoDesignVisible];
   DoubleBuffered := True;
   Visible := False;
 end;
 
-procedure TPreviewOverlay.SetTarget(const Value: TControl);
+procedure TPreviewFrame.UpdateRegion;
+var
+  LRgn, LCompRgn: HRGN;
+begin
+  HandleNeeded;
+  if not HandleAllocated then
+    Exit;
+  LRgn := CreateRectRgn(0, 0, Width, Height);
+  LCompRgn := CreateRectRgn(OverlayMargin, OverlayMargin,
+    Width - OverlayMargin, Height - OverlayMargin);
+  CombineRgn(LRgn, LRgn, LCompRgn, RGN_DIFF);
+  DeleteObject(LCompRgn);
+  SetWindowRgn(Handle, LRgn, True);
+  DeleteObject(LRgn);
+end;
+
+procedure TPreviewFrame.Paint;
+begin
+  inherited Paint;
+  Canvas.Pen.Color := clRed;
+  Canvas.Pen.Width := 1;
+  Canvas.Brush.Style := bsClear;
+  Canvas.Rectangle(OverlayMargin, OverlayMargin,
+    Width - OverlayMargin, Height - OverlayMargin);
+end;
+
+procedure TPreviewFrame.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  inherited;
+  if (Button = mbLeft) and Assigned(FSelection.Target) then
+  begin
+    FSelection.BeginDrag(False, -1);
+    Cursor := crHandPoint; // grabbing the component
+    MouseCapture := True;
+  end;
+end;
+
+procedure TPreviewFrame.MouseMove(Shift: TShiftState; X, Y: Integer);
+begin
+  inherited;
+  if FSelection.Dragging then
+    FSelection.ContinueDrag
+  else
+    Cursor := crHandPoint; // hovering the ring: ready to grab
+end;
+
+procedure TPreviewFrame.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  inherited;
+  if (Button = mbLeft) and FSelection.Dragging then
+  begin
+    FSelection.EndDrag;
+    MouseCapture := False;
+    Cursor := crDefault;
+  end;
+end;
+
+constructor TPreviewHandle.Create(AOwner: TComponent; ASelection: TPreviewSelection; AIndex: Integer);
+begin
+  inherited Create(AOwner);
+  FSelection := ASelection;
+  FIndex := AIndex;
+  ControlStyle := ControlStyle + [csOpaque, csCaptureMouse];
+  DoubleBuffered := True;
+  Width := OverlayHandle;
+  Height := OverlayHandle;
+  Visible := False;
+  Cursor := HandleCursor(AIndex);
+end;
+
+procedure TPreviewHandle.Paint;
+  procedure Head(X, Y, SX, SY: Integer);
+  begin
+    // arrowhead at (X,Y), shaft direction (SX,SY) pointing out of the tip
+    Canvas.MoveTo(X, Y);
+    Canvas.LineTo(X - SX * 3 - SY * 2, Y - SY * 3 + SX * 2);
+    Canvas.MoveTo(X, Y);
+    Canvas.LineTo(X - SX * 3 + SY * 2, Y - SY * 3 - SX * 2);
+  end;
+var
+  d, CX, CY: Integer;
+begin
+  inherited Paint;
+  Canvas.Brush.Color := clYellow;
+  Canvas.FillRect(ClientRect);
+  Canvas.Pen.Color := clBlack;
+  Canvas.Pen.Width := 1;
+  Canvas.Rectangle(0, 0, Width, Height);
+  d := OverlayHandle div 2;
+  CX := Width div 2;
+  CY := Height div 2;
+  case FIndex of
+    0, 4: begin // diagonal \
+      Canvas.MoveTo(CX - d, CY - d); Canvas.LineTo(CX + d, CY + d);
+      Head(CX - d, CY - d, -1, -1); Head(CX + d, CY + d, 1, 1);
+    end;
+    2, 6: begin // diagonal /
+      Canvas.MoveTo(CX + d, CY - d); Canvas.LineTo(CX - d, CY + d);
+      Head(CX + d, CY - d, 1, -1); Head(CX - d, CY + d, -1, 1);
+    end;
+    1, 5: begin // horizontal
+      Canvas.MoveTo(CX - d, CY); Canvas.LineTo(CX + d, CY);
+      Head(CX - d, CY, -1, 0); Head(CX + d, CY, 1, 0);
+    end;
+    3, 7: begin // vertical
+      Canvas.MoveTo(CX, CY - d); Canvas.LineTo(CX, CY + d);
+      Head(CX, CY - d, 0, -1); Head(CX, CY + d, 0, 1);
+    end;
+  end;
+end;
+
+procedure TPreviewHandle.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  inherited;
+  if (Button = mbLeft) and Assigned(FSelection.Target) then
+  begin
+    FSelection.BeginDrag(True, FIndex);
+    MouseCapture := True;
+  end;
+end;
+
+procedure TPreviewHandle.MouseMove(Shift: TShiftState; X, Y: Integer);
+begin
+  inherited;
+  if FSelection.Dragging then
+    FSelection.ContinueDrag;
+end;
+
+procedure TPreviewHandle.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  inherited;
+  if (Button = mbLeft) and FSelection.Dragging then
+  begin
+    FSelection.EndDrag;
+    MouseCapture := False;
+  end;
+end;
+
+constructor TPreviewSelection.Create(AOwner: TComponent; AForm: TForm_DFMPreview);
+var
+  i: Integer;
+begin
+  inherited Create(AOwner);
+  FForm := AForm;
+  FFrame := TPreviewFrame.Create(AOwner, Self);
+  for i := 0 to 7 do
+    FHandles[i] := TPreviewHandle.Create(AOwner, Self, i);
+end;
+
+procedure TPreviewSelection.SetTarget(const Value: TControl);
+var
+  i: Integer;
 begin
   FTarget := Value;
   if (Value = nil) or (Value = FForm) or not Assigned(Value.Parent) then
   begin
-    Visible := False;
+    FFrame.Visible := False;
+    for i := 0 to 7 do
+      FHandles[i].Visible := False;
     Exit;
   end;
-  Parent := Value.Parent;
-  Left := Value.Left - OverlayMargin;
-  Top := Value.Top - OverlayMargin;
-  Width := Value.Width + 2 * OverlayMargin;
-  Height := Value.Height + 2 * OverlayMargin;
-  Visible := True;
-  BringToFront;
+  FFrame.Parent := Value.Parent;
+  for i := 0 to 7 do
+    FHandles[i].Parent := Value.Parent;
+  SyncToTarget;
+  FFrame.Visible := True;
+  for i := 0 to 7 do
+    FHandles[i].Visible := True;
+  FFrame.BringToFront;
+  for i := 0 to 7 do
+    FHandles[i].BringToFront;
 end;
 
-function TPreviewOverlay.HandleAt(X, Y: Integer): Integer;
-var
-  R: TRect;
-  i: Integer;
-  HX, HY: Integer;
+function TPreviewSelection.HandlePoint(Index: Integer; var HX, HY: Integer): Boolean;
 begin
-  R := Rect(OverlayMargin, OverlayMargin, Width - OverlayMargin, Height - OverlayMargin);
-  for i := 0 to 7 do
-  begin
-    case i of
-      0: begin HX := R.Left; HY := R.Top; end;
-      1: begin HX := (R.Left + R.Right) div 2; HY := R.Top; end;
-      2: begin HX := R.Right; HY := R.Top; end;
-      3: begin HX := R.Right; HY := (R.Top + R.Bottom) div 2; end;
-      4: begin HX := R.Right; HY := R.Bottom; end;
-      5: begin HX := (R.Left + R.Right) div 2; HY := R.Bottom; end;
-      6: begin HX := R.Left; HY := R.Bottom; end;
-      7: begin HX := R.Left; HY := (R.Top + R.Bottom) div 2; end;
-    end;
-    if (Abs(X - HX) <= OverlayHandle div 2 + 1) and
-       (Abs(Y - HY) <= OverlayHandle div 2 + 1) then Exit(i);
-  end;
-  Result := -1;
-end;
-
-procedure TPreviewOverlay.Paint;
-var
-  R: TRect;
-  i: Integer;
-  HX, HY: Integer;
-begin
-  inherited Paint;
-  R := Rect(OverlayMargin, OverlayMargin, Width - OverlayMargin, Height - OverlayMargin);
-  Canvas.Pen.Color := clRed;
-  Canvas.Pen.Width := 1;
-  Canvas.Brush.Style := bsClear;
-  Canvas.Rectangle(R.Left, R.Top, R.Right, R.Bottom);
-  Canvas.Brush.Color := clYellow;
-  for i := 0 to 7 do
-  begin
-    case i of
-      0: begin HX := R.Left; HY := R.Top; end;
-      1: begin HX := (R.Left + R.Right) div 2; HY := R.Top; end;
-      2: begin HX := R.Right; HY := R.Top; end;
-      3: begin HX := R.Right; HY := (R.Top + R.Bottom) div 2; end;
-      4: begin HX := R.Right; HY := R.Bottom; end;
-      5: begin HX := (R.Left + R.Right) div 2; HY := R.Bottom; end;
-      6: begin HX := R.Left; HY := R.Bottom; end;
-      7: begin HX := R.Left; HY := (R.Top + R.Bottom) div 2; end;
-    end;
-    Canvas.Rectangle(HX - OverlayHandle div 2, HY - OverlayHandle div 2,
-      HX + OverlayHandle div 2 + 1, HY + OverlayHandle div 2 + 1);
+  Result := True;
+  case Index of
+    0: begin HX := 0; HY := 0; end;
+    1: begin HX := FTarget.Width div 2; HY := 0; end;
+    2: begin HX := FTarget.Width - 1; HY := 0; end;
+    3: begin HX := FTarget.Width - 1; HY := FTarget.Height div 2; end;
+    4: begin HX := FTarget.Width - 1; HY := FTarget.Height - 1; end;
+    5: begin HX := FTarget.Width div 2; HY := FTarget.Height - 1; end;
+    6: begin HX := 0; HY := FTarget.Height - 1; end;
+    7: begin HX := 0; HY := FTarget.Height div 2; end;
+  else
+    Result := False;
   end;
 end;
 
-procedure TPreviewOverlay.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+procedure TPreviewSelection.SyncToTarget;
 var
-  H: Integer;
+  HX, HY, i: Integer;
 begin
-  if (Button <> mbLeft) or (FTarget = nil) then Exit;
-  H := HandleAt(X, Y);
-  if H >= 0 then
-  begin
-    FMode := omResize; FHandle := H;
-  end
-  else if (X >= OverlayMargin) and (X <= Width - OverlayMargin) and
-          (Y >= OverlayMargin) and (Y <= Height - OverlayMargin) then
-  begin
-    FMode := omMove; FHandle := -1;
-  end
-  else Exit;
-  FStartPt := Point(X, Y);
-  FStartRect := Rect(FTarget.Left, FTarget.Top,
-    FTarget.Left + FTarget.Width, FTarget.Top + FTarget.Height);
-  MouseCapture := True;
+  if FTarget = nil then
+    Exit;
+  FFrame.SetBounds(FTarget.Left - OverlayMargin, FTarget.Top - OverlayMargin,
+    FTarget.Width + 2 * OverlayMargin, FTarget.Height + 2 * OverlayMargin);
+  FFrame.UpdateRegion;
+  for i := 0 to 7 do
+    if HandlePoint(i, HX, HY) then
+      FHandles[i].SetBounds(FTarget.Left + HX - OverlayHandle div 2,
+        FTarget.Top + HY - OverlayHandle div 2, OverlayHandle, OverlayHandle);
 end;
 
-procedure TPreviewOverlay.ApplyDrag(X, Y: Integer);
+procedure TPreviewSelection.BeginDrag(Resize: Boolean; Handle: Integer);
+begin
+  FDragging := True;
+  FResize := Resize;
+  FHandle := Handle;
+  FLastScreen := Mouse.CursorPos;
+end;
+
+procedure TPreviewSelection.ContinueDrag;
 var
   dx, dy, L, T, R, B: Integer;
 begin
-  dx := X - FStartPt.X;
-  dy := Y - FStartPt.Y;
+  if not FDragging or (FTarget = nil) then
+    Exit;
+  dx := Mouse.CursorPos.X - FLastScreen.X;
+  dy := Mouse.CursorPos.Y - FLastScreen.Y;
+  FLastScreen := Mouse.CursorPos;
   if cfg.SnapToGrid and (cfg.GridSize > 0) then
   begin
     dx := Round(dx / cfg.GridSize) * cfg.GridSize;
     dy := Round(dy / cfg.GridSize) * cfg.GridSize;
   end;
-  L := FStartRect.Left; T := FStartRect.Top;
-  R := FStartRect.Right; B := FStartRect.Bottom;
-  if FMode = omMove then
+  L := FTarget.Left; T := FTarget.Top;
+  R := L + FTarget.Width; B := T + FTarget.Height;
+  if not FResize then
   begin
     L := L + dx; T := T + dy; R := R + dx; B := B + dy;
   end
@@ -322,26 +497,36 @@ begin
       if FHandle in [0, 1, 2] then T := B - 4 else B := T + 4;
     end;
   end;
-  FTarget.Left := L; FTarget.Top := T;
-  FTarget.Width := R - L; FTarget.Height := B - T;
-  Left := L - OverlayMargin; Top := T - OverlayMargin;
-  Width := (R - L) + 2 * OverlayMargin; Height := (B - T) + 2 * OverlayMargin;
-  Invalidate;
+  FTarget.SetBounds(L, T, R - L, B - T);
+  SyncToTarget;
 end;
 
-procedure TPreviewOverlay.MouseMove(Shift: TShiftState; X, Y: Integer);
+procedure TPreviewSelection.EndDrag;
 begin
-  if (FMode <> omNone) and (FTarget <> nil) then
-    ApplyDrag(X, Y);
-end;
-
-procedure TPreviewOverlay.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
-begin
-  if (FMode <> omNone) and (FTarget <> nil) then
+  if FDragging and (FTarget <> nil) then
+  begin
     FForm.ControlMoved(FTarget,
       Rect(FTarget.Left, FTarget.Top, FTarget.Left + FTarget.Width, FTarget.Top + FTarget.Height), True);
-  FMode := omNone;
-  MouseCapture := False;
+    SyncToTarget;
+  end;
+  FDragging := False;
+end;
+
+function TPreviewSelection.HandleAt(Index: Integer): TPreviewHandle;
+begin
+  if (Index >= 0) and (Index <= 7) then
+    Result := FHandles[Index]
+  else
+    Result := nil;
+end;
+
+procedure TPreviewSelection.SetPopupMenu(const M: TPopupMenu);
+var
+  i: Integer;
+begin
+  FFrame.PopupMenu := M;
+  for i := 0 to 7 do
+    FHandles[i].PopupMenu := M;
 end;
 
 procedure TForm_DFMPreview.PreviewControlMouseDown(Sender: TObject;
@@ -350,13 +535,59 @@ begin
   if (Button <> mbLeft) or not (Sender is TControl) then Exit;
   selectControl(TControl(Sender));
   if Assigned(PreviewOverlay) then
+  begin
     PreviewOverlay.Target := TControl(Sender);
+    // drag from the control body too (the frame ring is only 4 px wide):
+    // a plain click just selects, moving starts the drag
+    if PreviewOverlay.Target = TControl(Sender) then
+    begin
+      PreviewOverlay.BeginDrag(False, -1);
+      TControl(Sender).SetPreviewMouseCapture(True);
+      TControl(Sender).Cursor := crHandPoint; // grabbing the component
+    end;
+  end;
+end;
+
+procedure TForm_DFMPreview.PreviewControlMouseMove(Sender: TObject;
+  Shift: TShiftState; X, Y: Integer);
+begin
+  if Assigned(PreviewOverlay) and PreviewOverlay.Dragging and
+     (Sender is TControl) and (TControl(Sender) = PreviewOverlay.Target) then
+    PreviewOverlay.ContinueDrag;
+end;
+
+procedure TForm_DFMPreview.PreviewControlMouseUp(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  if (Button = mbLeft) and Assigned(PreviewOverlay) and PreviewOverlay.Dragging and
+     (Sender is TControl) and (TControl(Sender) = PreviewOverlay.Target) then
+  begin
+    PreviewOverlay.EndDrag;
+    TControl(Sender).SetPreviewMouseCapture(False);
+    TControl(Sender).Cursor := crDefault;
+  end;
 end;
 
 {$IFDEF FPC}
 procedure TPreviewMouseHelper.SetPreviewMouseDown(const H: TMouseEvent);
 begin
   OnMouseDown := H;
+end;
+
+procedure TPreviewMouseHelper.SetPreviewMouseMove(const H: TMouseMoveEvent);
+begin
+  OnMouseMove := H;
+end;
+
+procedure TPreviewMouseHelper.SetPreviewMouseUp(const H: TMouseEvent);
+begin
+  OnMouseUp := H;
+end;
+
+procedure TPreviewMouseHelper.SetPreviewMouseCapture(Value: Boolean);
+begin
+  // MouseCapture is private in TControl; the helper can reach it
+  MouseCapture := Value;
 end;
 {$ENDIF}
 
@@ -372,8 +603,10 @@ var
     for k := 0 to Parent.ControlCount - 1 do
     begin
       C := Parent.Controls[k];
-      if C is TPreviewOverlay then Continue;
+      if (C is TPreviewFrame) or (C is TPreviewHandle) then Continue;
       C.SetPreviewMouseDown(PreviewControlMouseDown);
+      C.SetPreviewMouseMove(PreviewControlMouseMove);
+      C.SetPreviewMouseUp(PreviewControlMouseUp);
       C.PopupMenu := PreviewMenu;
       if C is TWinControl then
         InstallInto(TWinControl(C));
@@ -381,7 +614,7 @@ var
   end;
 begin
   if PreviewOverlay = nil then
-    PreviewOverlay := TPreviewOverlay.Create(Self, Self);
+    PreviewOverlay := TPreviewSelection.Create(Self, Self);
   if PreviewMenu = nil then
   begin
     PreviewMenu := TPopupMenu.Create(Self);
@@ -408,13 +641,16 @@ begin
   for i := 0 to ControlCount - 1 do
   begin
     C := Controls[i];
-    if C is TPreviewOverlay then Continue;
+    if (C is TPreviewFrame) or (C is TPreviewHandle) then Continue;
     C.SetPreviewMouseDown(PreviewControlMouseDown);
+    C.SetPreviewMouseMove(PreviewControlMouseMove);
+    C.SetPreviewMouseUp(PreviewControlMouseUp);
     C.PopupMenu := PreviewMenu;
     if C is TWinControl then
       InstallInto(TWinControl(C));
   end;
-  PreviewOverlay.PopupMenu := PreviewMenu;
+  PreviewOverlay.Target := nil; // hide stale frame after regeneration
+  PreviewOverlay.SetPopupMenu(PreviewMenu);
 end;
 
 procedure TForm_DFMPreview.PreviewMenuSaveClick(Sender: TObject);
